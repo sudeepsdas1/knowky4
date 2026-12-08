@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+*.apk
+
+# pictures are downloaded during the build
+www/img/wiki/

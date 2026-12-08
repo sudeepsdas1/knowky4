@@ -1,0 +1,21 @@
+{
+  "name": "knowky",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Knowky - fun general knowledge app for kids aged 5-13",
+  "scripts": {
+    "images": "node scripts/fetch-images.mjs",
+    "sync": "cap sync android",
+    "build:apk": "node scripts/fetch-images.mjs && cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/share": "^8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "sharp": "^0.35.6"
+  }
+}
