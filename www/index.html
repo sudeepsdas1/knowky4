@@ -12,7 +12,7 @@
     <!-- Top bar: owl mascot logo + name, stars (facts viewed), trophies (quiz results) -->
     <header class="topbar">
       <div class="brand">
-        <img class="brand-owl" src="img/mascot/owl-small.webp" alt="" />
+        <div class="mascot small bob brand-mascot"><img class="m-open" src="img/mascot/owl-small.webp" alt="" /><img class="m-blink" src="img/mascot/owl-small-blink.webp" alt="" /></div>
         <span class="brand-name">Knowky</span>
       </div>
       <div class="pills">
@@ -98,7 +98,7 @@
               <svg class="flame" viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/><path fill="#FFC800" d="M12 12.2c.6 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.5.9-2.5 1.6-3.1.1.7.4 1.1.9 1.3-.1-1.1 0-2 .1-2.8z"/></svg>
               <div class="streak-text">
                 <div class="streak-num"><span id="streak-count">0</span> day streak</div>
-                <div class="muted small">Learn 10 Knowky facts daily to maintain your streak</div>
+                <div class="muted small" id="streak-goal-text">Learn 10 Knowky facts daily to maintain your streak</div>
               </div>
             </div>
             <div class="today-bar"><div class="today-fill" id="today-fill"></div></div>
@@ -108,12 +108,7 @@
 
           <div class="stat-grid">
             <div class="stat stat-a"><div class="stat-val" id="st-stars">0</div><div class="stat-lbl">Stars</div></div>
-            <div class="stat stat-b stat-facts">
-              <div><div class="stat-val" id="st-facts">0</div><div class="stat-lbl">Facts explored</div></div>
-              <div class="stat-badge" id="st-badge"></div>
-            </div>
             <div class="stat stat-c"><div class="stat-val" id="st-trophies">0</div><div class="stat-lbl">Trophies</div></div>
-            <div class="stat stat-e"><div class="stat-val" id="st-solo">–</div><div class="stat-lbl">Best solo score</div></div>
           </div>
 
           <button class="saved-btn" id="saved-btn">
@@ -128,6 +123,8 @@
           <div class="section-head"><h2>Recent games</h2></div>
           <div id="history" class="history"></div>
 
+          <div class="account-line" id="account-line"></div>
+          <button class="btn btn-ghost btn-block logout" id="logout-btn">Log out</button>
           <button class="btn btn-ghost btn-block reset" id="reset-btn">Reset my progress</button>
         </div>
       </section>

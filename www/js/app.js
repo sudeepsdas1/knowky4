@@ -28,6 +28,22 @@
   const ICON_FLAME = `<svg viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/></svg>`;
   const ICON_BOOKMARK = `<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`;
 
+  // ---- Hoot, the animated owl mascot (bobs, blinks, cheers, hops, looks sad)
+  function mascotEl(size, state = "bob", small = false) {
+    const base = small ? "img/mascot/owl-small" : "img/mascot/owl";
+    return el(`<div class="mascot ${state}" style="width:${size}px;height:${size}px"><img class="m-open" src="${base}.webp" alt=""><img class="m-blink" src="${base}-blink.webp" alt="">${small ? "" : `<img class="m-cheer" src="img/mascot/owl-cheer.webp" alt="">`}</div>`);
+  }
+  function setMascot(m, state) {
+    if (!m) return;
+    m.classList.remove("bob", "cheer", "hop", "sad", "talk", "peek"); void m.offsetWidth; m.classList.add(state);
+  }
+  (function blinkLoop() {
+    document.querySelectorAll(".mascot:not(.cheer)").forEach((m) => {
+      if (Math.random() < 0.6) { m.classList.add("blinking"); setTimeout(() => m.classList.remove("blinking"), 150); }
+    });
+    setTimeout(blinkLoop, 2200 + Math.random() * 2300);
+  })();
+
   // ================================================================ content
   const TOPICS = window.KNOWKY_TOPICS;
   const TOPIC = Object.fromEntries(TOPICS.map((t) => [t.name, t]));
@@ -46,6 +62,7 @@
   const defaults = {
     name: "Explorer", avatar: "🦊", stars: 0, trophies: 0,
     seen: [], saved: [], daily: {},
+    onboarded: false, loggedIn: false, account: null, age: null, topics: [], goal: 10, reminder: null,
     wins: 0, losses: 0, draws: 0, played: 0, soloBest: null, history: [],
   };
   let saved = {};
@@ -65,11 +82,11 @@
   }
   const ui = { tab: "facts", filter: "all", inMatch: false, myChallenges: [], globalChallenges: [] };
 
-  // ================================================================ streak: learn 10 new facts a day
-  const DAILY_GOAL = 10;
+  // ================================================================ streak: learn your daily goal of new facts (10 by default)
+  const goal = () => S.goal || 10; // chosen during onboarding (5, 10, 15 or 20)
   const todayKey = () => dayKey(new Date());
   const factsOn = (k) => S.daily[k] || 0;
-  const qualified = (k) => factsOn(k) >= DAILY_GOAL;
+  const qualified = (k) => factsOn(k) >= goal();
   function streakCount() {
     const d = new Date();
     if (!qualified(dayKey(d))) d.setDate(d.getDate() - 1); // today still in progress: keep yesterday's streak alive
@@ -78,17 +95,11 @@
     return n;
   }
 
-  // ================================================================ badges: 20, then +30, +40, +50 … facts
-  const BADGES = [
-    { n: 20, name: "Curious Owlet", color: "#FF9600" },
-    { n: 50, name: "Bright Spark", color: "#FFC800" },
-    { n: 90, name: "Fact Finder", color: "#58CC02" },
-    { n: 140, name: "Smart Cookie", color: "#1CB0F6" },
-    { n: 200, name: "Brain Builder", color: "#CE82FF" },
-    { n: 270, name: "Knowledge Knight", color: "#FF4B6E" },
-    { n: 350, name: "Wise Owl", color: "#00A3C4" },
-    { n: 400, name: "Knowky Legend", color: "#E5A800" },
-  ];
+  // ================================================================ badges: one every 100 facts (100, 200, 300 …)
+  const BADGE_NAMES = ["Curious Owlet", "Bright Spark", "Fact Finder", "Smart Cookie", "Brain Builder", "Knowledge Knight", "Wise Owl", "Knowky Legend"];
+  const BADGE_COLORS = ["#FF9600", "#FFC800", "#58CC02", "#1CB0F6", "#CE82FF", "#FF4B6E", "#00A3C4", "#E5A800"];
+  const BADGES = [];
+  for (let n = 100, i = 0; n <= FACTS.length; n += 100, i++) BADGES.push({ n, name: BADGE_NAMES[i % BADGE_NAMES.length], color: BADGE_COLORS[i % BADGE_COLORS.length] });
   function badgeSVG(b, i) {
     const dark = shade(b.color, -0.25), light = shade(b.color, 0.45);
     return `<svg viewBox="0 0 64 64">
@@ -96,7 +107,7 @@
       <circle cx="32" cy="27" r="22" fill="${dark}"/><circle cx="32" cy="25.5" r="21" fill="${b.color}"/>
       <circle cx="32" cy="25.5" r="15.5" fill="${light}" stroke="#fff" stroke-width="2"/>
       <path d="M32 11.5l1.9 3.9 4.3.5-3.2 3 .8 4.2L32 21l-3.8 2.1.8-4.2-3.2-3 4.3-.5z" fill="#fff"/>
-      <text x="32" y="35" text-anchor="middle" font-family="Baloo 2, Nunito, sans-serif" font-weight="800" font-size="${b.n >= 100 ? 11.5 : 13}" fill="${dark}">${b.n}</text>
+      <text x="32" y="35" text-anchor="middle" font-family="Baloo 2, Nunito, sans-serif" font-weight="800" font-size="${b.n >= 1000 ? 10 : 11.5}" fill="${dark}">${b.n}</text>
       <ellipse cx="25" cy="14" rx="6" ry="3" fill="#fff" opacity=".35" transform="rotate(-30 25 14)"/>
     </svg>`;
   }
@@ -186,11 +197,13 @@
     "Science": { label: "Science", topic: "Science" },
     ancient: { label: "Ancient World", cover: "Great Pyramid of Giza", re: /\b(ancient|Ancient|pyramids?|Pyramid|Roman|Romans|Rome|Egypt|Egyptian|Maya|Inca|Viking|Vikings|emperor|Emperor|pharaoh)\b/ },
     "Inventions & Technology": { label: "Inventions", topic: "Inventions & Technology" },
+    "Tech": { label: "Tech", topic: "Tech" },
+    "Finance": { label: "Finance", topic: "Finance" },
     "History": { label: "History", topic: "History" },
     "Plants & Nature": { label: "Nature", topic: "Plants & Nature" },
     "Earth & Geography": { label: "Geography", topic: "Earth & Geography" },
   };
-  const HOT_ORDER = Object.keys(FILTERS).filter((k) => k !== "all");
+  const HOT_ORDER = ["Dinosaurs", "Space", "Animals", "Tech", "Finance", "india", "weird", "Oceans", "records", "Human Body", "Science", "Inventions & Technology", "History", "Plants & Nature", "Earth & Geography"]; // top 15
   const MAIN_TOPICS = TOPICS.map((t) => t.name);
   const SPECIAL = ["india", "weird", "records", "moon", "ancient"];
   function filterFacts(key) {
@@ -199,14 +212,13 @@
     if (f.topic) return FACTS.filter((x) => x.topic === f.topic);
     return FACTS.filter((x) => f.re.test(`${x.img} ${x.fact} ${x.more}`));
   }
-  const filterCount = Object.fromEntries(Object.keys(FILTERS).map((k) => [k, filterFacts(k).length]));
   const filterCover = (k) => FILTERS[k].cover || (FILTERS[k].topic && TOPIC[FILTERS[k].topic].cover);
 
   function renderHotTopics() {
     const row = $("#hot-topics");
     row.innerHTML = "";
     HOT_ORDER.forEach((k, i) => {
-      const c = el(`<button class="chip ${ui.filter === k ? "active" : ""}" data-k="${esc(k)}">${i < 3 ? `<span class="hot">🔥</span>` : ""}${esc(FILTERS[k].label)}</button>`);
+      const c = el(`<button class="chip ${ui.filter === k ? "active" : ""}" data-k="${esc(k)}">${esc(FILTERS[k].label)}</button>`);
       c.onclick = () => setFilter(ui.filter === k ? "all" : k);
       row.appendChild(c);
     });
@@ -229,7 +241,7 @@
     $("button", head).onclick = closeTopicPanel;
     panel.appendChild(head);
     const tile = (k, extraCls = "") => {
-      const t = el(`<button class="tp-tile ${extraCls} ${ui.filter === k ? "sel" : ""}"><span>${esc(FILTERS[k].label)}<small>${filterCount[k]} facts</small></span></button>`);
+      const t = el(`<button class="tp-tile ${extraCls} ${ui.filter === k ? "sel" : ""}"><span>${esc(FILTERS[k].label)}</span></button>`);
       if (k !== "all") {
         const topic = FILTERS[k].topic ? TOPIC[FILTERS[k].topic] : null;
         t.style.backgroundColor = topic ? topic.color : "#1CB0F6";
@@ -241,7 +253,7 @@
     const g0 = el(`<div class="tp-grid"></div>`); g0.appendChild(tile("all", "tp-all")); panel.appendChild(g0);
     panel.appendChild(el(`<div class="tp-sec">Topics</div>`));
     const g1 = el(`<div class="tp-grid"></div>`); MAIN_TOPICS.forEach((name) => g1.appendChild(tile(name))); panel.appendChild(g1);
-    panel.appendChild(el(`<div class="tp-sec">🔥 Hot collections</div>`));
+    panel.appendChild(el(`<div class="tp-sec">Collections</div>`));
     const g2 = el(`<div class="tp-grid"></div>`); SPECIAL.forEach((k) => g2.appendChild(tile(k))); panel.appendChild(g2);
     panel.classList.remove("hidden");
     $("#all-topics-btn").classList.add("open");
@@ -252,7 +264,7 @@
 
   // ================================================================ learning progress (stars, daily goal, badges)
   function markSeen(id) {
-    if (!id || seen.has(id)) return;
+    if (!id || !FACT[id] || seen.has(id)) return;
     const before = seen.size;
     seen.add(id);
     S.stars += 1;
@@ -262,16 +274,74 @@
     if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((old) => delete S.daily[old]);
     updateHeader(); bump("#hdr-stars");
     persist();
-    if (S.daily[k] === DAILY_GOAL) toast(`🔥 Daily goal done! ${DAILY_GOAL} facts learned today`);
+    if (S.daily[k] === goal()) toast(`🔥 Daily goal done! ${goal()} facts learned today`);
     const b = BADGES.find((x) => before < x.n && seen.size >= x.n);
     if (b) setTimeout(() => showBadgeModal(b), 450);
   }
   function showBadgeModal(b) {
     if (ui.inMatch) { toast(`🏅 New badge: ${b.name}!`); return; }
-    showModal({ title: `New badge: ${b.name}!`, text: `You explored ${b.n} facts. Find all your badges in your Profile.`, actions: [{ label: "Yay!", primary: true }] });
+    showModal({ title: `New badge: ${b.name}!`, text: "You're a fact-finding star! Find all your badges in your Profile.", actions: [{ label: "Yay!", primary: true }] });
     const m = $("#modal .modal");
-    m.insertBefore(el(`<div class="badge-pop">${badgeSVG(b)}</div>`), m.firstChild);
+    const pop = el(`<div class="badge-pop">${badgeSVG(b)}</div>`);
+    pop.prepend(mascotEl(96, "cheer"));
+    m.insertBefore(pop, m.firstChild);
     confetti();
+  }
+
+  // ================================================================ quick quiz: a quiz card after every 15 facts in the feed
+  const QUICK_QUIZ_EVERY = 15;
+  const quickQuizzes = new Map();
+  const usedQuick = new Set();
+  let quickSeq = 0;
+  const isQuiz = (id) => typeof id === "string" && id.startsWith("quiz#");
+  function makeQuickQuiz(recentIds) {
+    const topics = recentIds.slice(-QUICK_QUIZ_EVERY).filter((x) => FACT[x]).map((x) => FACT[x].topic);
+    const topic = topics.length ? pick(topics) : pick(TOPICS).name;
+    let qs = TOPIC[topic].questions.filter((q) => !usedQuick.has(q[0]));
+    if (!qs.length) { TOPIC[topic].questions.forEach((q) => usedQuick.delete(q[0])); qs = TOPIC[topic].questions; }
+    const q = pick(qs); usedQuick.add(q[0]);
+    const [text, correct, ...wrong] = q;
+    const options = shuffle([correct, ...wrong]);
+    const id = `quiz#${++quickSeq}`;
+    quickQuizzes.set(id, { topic, text, options, correct: options.indexOf(correct), answered: false, choice: null });
+    return id;
+  }
+  function quizCard(id) {
+    const qz = quickQuizzes.get(id);
+    const card = el(`
+      <article class="fcard qcard" data-id="${id}">
+        <div class="qhead">
+          <div class="qhead-text"><div class="qtag">Quick Quiz!</div><div class="qsub">${esc(qz.topic)} · right answer = +1 🏆</div></div>
+        </div>
+        <div class="qbody">
+          <h2 class="qq">${esc(qz.text)}</h2>
+          <div class="qopts">${qz.options.map((o, k) => `<button class="qopt" data-k="${k}"><span class="letter">${"ABCD"[k]}</span><span>${esc(o)}</span></button>`).join("")}</div>
+          <div class="qfoot">Pick an answer</div>
+        </div>
+      </article>`);
+    $(".qhead", card).prepend(mascotEl(104, "peek"));
+    card.querySelectorAll(".qopt").forEach((b) => (b.onclick = () => answerQuick(id, Number(b.dataset.k), card)));
+    if (qz.answered) showQuickResult(card, qz, false);
+    return card;
+  }
+  function answerQuick(id, k, card) {
+    const qz = quickQuizzes.get(id);
+    if (qz.answered) return;
+    qz.answered = true; qz.choice = k;
+    const right = k === qz.correct;
+    const d = applyTrophies(right ? 1 : -1);
+    showQuickResult(card, qz, true, d);
+    toast(right ? "Correct! +1 trophy 🏆" : d < 0 ? "Oops! −1 trophy" : "Oops! Not quite");
+    if (right) bump("#hdr-trophies");
+  }
+  function showQuickResult(card, qz, animate, d) {
+    card.querySelectorAll(".qopt").forEach((b, idx) => {
+      b.disabled = true;
+      if (idx === qz.correct) b.classList.add("correct"); else if (idx === qz.choice) b.classList.add("wrong");
+    });
+    const right = qz.choice === qz.correct;
+    $(".qfoot", card).innerHTML = `${right ? "🎉 Correct!" : `The answer is “${esc(qz.options[qz.correct])}”`} · <b>Swipe up to continue ↑</b>`;
+    setMascot($(".mascot", card), right ? "cheer" : "sad");
   }
 
   // ================================================================ card deck (used by the main feed and by Saved facts)
@@ -281,21 +351,33 @@
     let animating = false;
     const listMode = !!opts.list;
 
+    let sinceQuiz = 0;
     function pickNextId() {
-      const p = filterFacts(ui.filter);
+      let p = filterFacts(ui.filter);
+      if (ui.filter === "all" && S.topics && S.topics.length && Math.random() < 0.6) {
+        const fav = p.filter((f) => S.topics.includes(f.topic)); // favourite topics from onboarding
+        if (fav.length > 20) p = fav;
+      }
       const recent = new Set(feed.ids.slice(-Math.min(p.length - 1, 30)));
       let options = p.filter((f) => !recent.has(f.id) && !seen.has(f.id));
       if (!options.length) options = p.filter((f) => !recent.has(f.id));
       if (!options.length) options = p;
       return pick(options).id;
     }
-    function ensureFeed() { if (!listMode) while (feed.ids.length < feed.pos + 3) feed.ids.push(pickNextId()); }
+    function ensureFeed() {
+      if (listMode) return;
+      while (feed.ids.length < feed.pos + 3) {
+        if (opts.quizEvery && sinceQuiz >= opts.quizEvery) { feed.ids.push(makeQuickQuiz(feed.ids)); sinceQuiz = 0; }
+        else { feed.ids.push(pickNextId()); sinceQuiz++; }
+      }
+    }
     function reset() {
-      feed.ids = listMode ? opts.list() : []; feed.pos = 0; cache.clear(); deckEl.innerHTML = ""; render();
+      feed.ids = listMode ? opts.list() : []; feed.pos = 0; sinceQuiz = 0; cache.clear(); deckEl.innerHTML = ""; render();
     }
 
     function cardFor(id) {
       if (cache.has(id)) return cache.get(id);
+      if (isQuiz(id)) { const qc = quizCard(id); cache.set(id, qc); return qc; }
       const f = FACT[id];
       const t = TOPIC[f.topic];
       const card = el(`
@@ -327,19 +409,22 @@
     }
     function updateStatus(card) {
       const id = card.dataset.id;
+      if (isQuiz(id)) return;
       card.classList.toggle("saved", savedSet.has(id));
       $(".stamp-save", card).textContent = savedSet.has(id) ? "UNSAVE" : "SAVE";
     }
     function fitText(card) {
-      const exp = $(".fexp", card);
-      let ft = 20, fe = 15.5;
-      card.style.setProperty("--ft", ft + "px"); card.style.setProperty("--fe", fe + "px");
-      if (!exp.clientHeight) return;
-      let guard = 0;
-      while (exp.scrollHeight > exp.clientHeight + 1 && guard++ < 24) {
-        if (fe > 13.5) fe -= 0.5; else if (ft > 16.5) ft -= 0.5; else if (fe > 12) fe -= 0.5; else break;
-        card.style.setProperty("--ft", ft + "px"); card.style.setProperty("--fe", fe + "px");
-      }
+      if (card.classList.contains("qcard")) return;
+      const box = $(".fexp-box", card), exp = $(".fexp", card);
+      if (!box || !box.clientHeight) return;
+      let ft = 20;
+      card.style.setProperty("--ft", ft + "px");
+      const fits = (fe) => { card.style.setProperty("--fe", fe + "px"); return exp.scrollHeight <= box.clientHeight - 26; };
+      // grow the explanation text so it fills its box (between 13px and 23px)
+      let lo = 13, hi = 23, best = 13;
+      while (hi - lo > 0.25) { const mid = (lo + hi) / 2; if (fits(mid)) { best = mid; lo = mid; } else hi = mid; }
+      while (!fits(best) && ft > 16.5) { ft -= 0.5; card.style.setProperty("--ft", ft + "px"); }
+      card.style.setProperty("--fe", best + "px");
     }
     function render() {
       if (!deckEl.offsetParent) return;
@@ -386,6 +471,10 @@
     async function goNext() {
       if (animating || !feed.ids.length) return;
       if (!hasNext()) { animating = true; await bounce(-1); animating = false; toast(opts.endText || "That's the last card"); return; }
+      const curId = feed.ids[feed.pos];
+      if (isQuiz(curId) && !quickQuizzes.get(curId).answered) {
+        animating = true; await bounce(-1); animating = false; render(); toast("Pick an answer to continue!"); return;
+      }
       animating = true;
       ensureFeed();
       const cur = current();
@@ -422,6 +511,9 @@
     }
     async function sideSwipe(dir) { // -1 = left (save), 1 = right (share)
       if (animating || !feed.ids.length) return;
+      if (isQuiz(feed.ids[feed.pos])) { // quiz cards can't be saved or shared
+        animating = true; await animTo(current(), "none", 220); current().classList.remove("anim"); animating = false; return;
+      }
       animating = true;
       const cur = current();
       const W = deckEl.clientWidth;
@@ -439,7 +531,7 @@
     // ---- touch / mouse gestures
     let drag = null;
     deckEl.addEventListener("pointerdown", (e) => {
-      if (animating || !feed.ids.length) return;
+      if (animating || !feed.ids.length || e.target.closest(".qopt")) return;
       drag = { x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0, pts: [[performance.now(), e.clientX, e.clientY]] };
       deckEl.setPointerCapture(e.pointerId);
     });
@@ -475,8 +567,9 @@
       } else {
         cur.style.transform = `translateX(${drag.dx}px) rotate(${drag.dx * 0.04}deg)`;
         const o = clamp(Math.abs(drag.dx) / 110, 0, 1);
-        $(".stamp-save", cur).style.opacity = drag.dx < 0 ? o : 0;
-        $(".stamp-share", cur).style.opacity = drag.dx > 0 ? o : 0;
+        const ss = $(".stamp-save", cur), sh = $(".stamp-share", cur);
+        if (ss) ss.style.opacity = drag.dx < 0 ? o : 0;
+        if (sh) sh.style.opacity = drag.dx > 0 ? o : 0;
       }
     });
     function endDrag() {
@@ -538,7 +631,7 @@
     } catch (e) { /* user closed the share sheet */ }
   }
 
-  const mainDeck = createDeck($("#deck"), {});
+  const mainDeck = createDeck($("#deck"), { quizEvery: QUICK_QUIZ_EVERY });
   const savedDeck = createDeck($("#saved-deck"), {
     list: () => [...savedSet].reverse(),
     endText: "That's all your saved facts!",
@@ -563,7 +656,7 @@
   }
   document.addEventListener("keydown", (e) => {
     const d = activeDeck();
-    if (!d || modalOpen() || document.activeElement.tagName === "INPUT") return;
+    if (!d || modalOpen() || (typeof obOpen === "function" && obOpen()) || document.activeElement.tagName === "INPUT") return;
     if (e.key === "ArrowUp") d.goNext();
     else if (e.key === "ArrowDown") d.goPrev();
     else if (e.key === "ArrowLeft") d.sideSwipe(-1);
@@ -645,7 +738,7 @@
         const ready = !!c.opponent;
         const row = el(`<div class="challenge mine"><div class="ch-main"><div class="ch-title">${esc(c.label)}</div>
           <div class="ch-meta">${ready ? `${c.opponent.avatar} ${esc(c.opponent.name)} joined!` : `<span class="dots">Waiting for a player</span>`}</div></div>
-          ${ready ? `<button class="btn btn-green">Play</button>` : `<button class="btn btn-ghost">Cancel</button>`}</div>`);
+          ${ready ? `<button class="btn btn-primary">Play</button>` : `<button class="btn btn-ghost">Cancel</button>`}</div>`);
         row.prepend(topicThumb(c.topic));
         $(".btn", row).onclick = () => {
           if (ready) startMyChallenge(c);
@@ -783,8 +876,10 @@
   function showMatchmaking() {
     $("#overlay").innerHTML = `
       <div class="ov-top"><button class="icon-btn" id="mm-cancel" aria-label="Cancel">✕</button><span class="info-pill">Random Quizzy</span><span style="width:42px"></span></div>
-      <div class="ov-center"><div class="spinner"></div><h2 style="margin:6px 0 0">Finding a player<span class="dots"></span></h2>
+      <div class="ov-center"><div id="mm-slot"></div><h2 style="margin:6px 0 0">Finding a player<span class="dots"></span></h2>
       <div class="muted">Mixed general knowledge · 20 questions · ${GAME_SECONDS} seconds</div></div>`;
+    $("#mm-slot").appendChild(mascotEl(130, "hop"));
+    $(".mascot", $("#mm-slot")).style.animationIterationCount = "infinite";
     $("#mm-cancel").onclick = () => { stopTimers(); match = null; closeOverlay(); };
     later(() => { match.opponent = makeBot(); showVersus(); }, rand(1600, 3200));
   }
@@ -946,10 +1041,10 @@
       const wanted = result === "win" ? 10 + 2 * margin : result === "draw" ? 3 : -Math.min(15, 3 - margin);
       const delta = applyTrophies(wanted);
       record(result, delta);
-      const head = { win: ["🏆", "You won!"], loss: ["💪", "Nice try!"], draw: ["🤝", "It's a draw!"] }[result];
+      const head = { win: ["cheer", "You won!"], loss: ["sad", "Nice try!"], draw: ["bob", "It's a draw!"] }[result];
       html = `
         <div class="ov-center">
-          <div class="result-emoji">${head[0]}</div>
+          <div class="result-mascot" data-state="${head[0]}"></div>
           <h1 class="result-title">${head[1]}</h1>
           <div class="muted">${esc(m.label)}</div>
           <div class="result-score">
@@ -966,15 +1061,14 @@
       const prev = S.soloBest;
       const isBest = !prev || m.you > prev;
       if (isBest) { S.soloBest = m.you; persist(); }
-      const head = m.you >= 16 ? ["🌟", "Superstar!"] : m.you >= 11 ? ["🎉", "Great job!"] : m.you >= 6 ? ["👍", "Good effort!"] : ["🌱", "Keep learning!"];
+      const head = m.you >= 16 ? ["cheer", "Superstar!"] : m.you >= 11 ? ["cheer", "Great job!"] : m.you >= 6 ? ["bob", "Good effort!"] : ["sad", "Keep learning!"];
       html = `
         <div class="ov-center">
-          <div class="result-emoji">${head[0]}</div>
+          <div class="result-mascot" data-state="${head[0]}"></div>
           <h1 class="result-title">${head[1]}</h1>
           <div class="muted">Solo · ${esc(m.label)}</div>
           <div class="result-score"><div class="rs-box win"><div>Correct answers</div><div class="big">${m.you} / ${QUESTIONS_PER_GAME}</div><div class="muted small">${m.i} answered in ${GAME_SECONDS} seconds</div></div></div>
           <div class="delta ${delta > 0 ? "up" : "flat"}">${ICON_TROPHY} +${delta} trophies</div>
-          ${isBest ? `<div class="delta up">🎯 New personal best!</div>` : `<div class="muted small">Your best: ${prev} correct</div>`}
         </div>`;
       if (m.you >= 11) confetti();
     }
@@ -983,6 +1077,8 @@
         <button class="btn btn-primary btn-block" id="r-again">${m.mode === "global" ? "Find another topic" : "Play again"}</button>
         <button class="btn btn-ghost btn-block" id="r-home">Back to Quizzy</button>
       </div>`;
+    const rm = $(".result-mascot");
+    if (rm) rm.appendChild(mascotEl(130, rm.dataset.state));
     $("#r-home").onclick = () => { match = null; closeOverlay(); switchTab("trivia"); };
     $("#r-again").onclick = () => {
       if (m.mode === "global") { match = null; closeOverlay(); switchTab("trivia"); return; }
@@ -1006,17 +1102,17 @@
     $("#profile-avatar").textContent = S.avatar;
     $("#profile-name").value = S.name;
     $("#st-stars").textContent = S.stars;
-    $("#st-facts").textContent = `${seen.size}/${FACTS.length}`;
     $("#st-trophies").textContent = S.trophies;
-    $("#st-solo").textContent = S.soloBest == null ? "–" : `${S.soloBest}/20`;
+    $("#streak-goal-text").textContent = `Learn ${goal()} Knowky facts daily to maintain your streak`;
+    $("#account-line").textContent = S.account && S.account.email ? `Signed in as ${S.account.email}` : "Signed in as guest";
 
     // streak: 10 facts a day
     $("#streak-count").textContent = streakCount();
     const today = factsOn(todayKey());
-    $("#today-fill").style.width = `${Math.min(100, (today / DAILY_GOAL) * 100)}%`;
+    $("#today-fill").style.width = `${Math.min(100, (today / goal()) * 100)}%`;
     const tl = $("#today-label");
-    tl.textContent = today >= DAILY_GOAL ? `✓ Done for today! ${today} facts learned` : `${today} / ${DAILY_GOAL} facts learned today`;
-    tl.classList.toggle("done", today >= DAILY_GOAL);
+    tl.textContent = today >= goal() ? `✓ Done for today! ${today} facts learned` : `${today} / ${goal()} facts learned today`;
+    tl.classList.toggle("done", today >= goal());
     const week = $("#week");
     week.innerHTML = "";
     const letters = ["S", "M", "T", "W", "T", "F", "S"];
@@ -1026,18 +1122,13 @@
       week.appendChild(el(`<div class="day ${on ? "on" : ""} ${k === 0 ? "today" : ""}"><div class="dot">${on ? ICON_FLAME : n ? `<small>${n}</small>` : ""}</div>${k === 0 ? "Today" : letters[d.getDay()]}</div>`));
     }
 
-    // badge next to "Facts explored"
-    const got = earnedBadges(), nb = nextBadge();
-    const sb = $("#st-badge");
-    if (got.length) { sb.innerHTML = badgeSVG(got[got.length - 1]); sb.title = got[got.length - 1].name; }
-    else { sb.innerHTML = badgeSVG(BADGES[0]); sb.style.filter = "grayscale(1) opacity(.35)"; sb.title = "Explore 20 facts to earn your first badge"; }
-    if (got.length) sb.style.filter = "";
-    $("#badge-next").textContent = nb ? `${nb.n - seen.size} facts to the next badge` : "All badges collected!";
+    const nb = nextBadge();
+    $("#badge-next").textContent = nb ? `${nb.n - seen.size} more facts to your next badge` : "All badges collected!";
     const grid = $("#badges");
     grid.innerHTML = "";
     BADGES.forEach((b) => {
       const have = seen.size >= b.n;
-      grid.appendChild(el(`<div class="badge ${have ? "" : "locked"}">${badgeSVG(b)}<b>${esc(b.name)}</b><span>${have ? "Earned!" : `${b.n} facts`}</span></div>`));
+      grid.appendChild(el(`<div class="badge ${have ? "" : "locked"}">${badgeSVG(b)}<b>${esc(b.name)}</b><span>${have ? "Earned!" : "Locked"}</span></div>`));
     });
 
     $("#saved-count").textContent = savedSet.size ? `${savedSet.size} saved · tap to browse` : "Swipe a card left to save it";
@@ -1075,6 +1166,7 @@
   // ================================================================ Android back button
   function handleBack() {
     if (modalOpen()) { closeModal(); return; }
+    if (obOpen()) { if (ob.step === "welcome" || ob.step === "done") { if (window.capacitorApp) window.capacitorApp.App.exitApp(); } else obBack(); return; }
     if (!$("#overlay").classList.contains("hidden")) {
       if (match && match.started && !match.finished) { confirmQuit(); return; }
       if (match && !match.finished) { stopTimers(); match = null; }
@@ -1089,6 +1181,240 @@
   try { if (isNative() && window.capacitorApp) window.capacitorApp.App.addListener("backButton", handleBack); } catch (e) { /* browser */ }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") handleBack(); });
 
+  // ================================================================ ONBOARDING + LOGIN (demo only — nothing is sent anywhere)
+  const OB_STEPS = ["name", "age", "topics", "goal", "avatar", "remind", "signup", "done"];
+  const ob = { el: null, step: "welcome", data: null };
+  const GOALS = [
+    { n: 5, label: "Casual", sub: "5 facts a day" },
+    { n: 10, label: "Regular", sub: "10 facts a day", rec: true },
+    { n: 15, label: "Serious", sub: "15 facts a day" },
+    { n: 20, label: "Super brain", sub: "20 facts a day" },
+  ];
+  const AGES = ["5–7 years", "8–10 years", "11–13 years", "I'm a grown-up"];
+  const GOOGLE_G = `<svg viewBox="0 0 24 24" width="20" height="20"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.5-2.7c-1 .7-2.3 1-3.8 1-2.9 0-5.4-2-6.3-4.6H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.7 14c-.2-.7-.4-1.3-.4-2s.1-1.4.4-2V7.2H2.1a11 11 0 0 0 0 9.6z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.2L5.7 10C6.6 7.4 9.1 5.4 12 5.4z"/></svg>`;
+
+  function showOnboarding(step) {
+    if (!ob.el) { ob.el = el(`<div class="onboard"></div>`); $("#app").appendChild(ob.el); }
+    ob.data = ob.data || { name: S.name !== "Explorer" ? S.name : "", age: S.age, topics: [...(S.topics || [])], goal: S.goal || 10, avatar: S.avatar, reminder: S.reminder, email: "" };
+    ob.el.classList.remove("hidden");
+    renderOb(step);
+  }
+  function hideOnboarding() { if (ob.el) { ob.el.classList.add("hidden"); ob.el.innerHTML = ""; } }
+  const obOpen = () => ob.el && !ob.el.classList.contains("hidden");
+
+  function obGo(step) { renderOb(step); }
+  function obBack() {
+    const i = OB_STEPS.indexOf(ob.step);
+    if (ob.step === "login") return renderOb("welcome");
+    if (i <= 0) return renderOb("welcome");
+    renderOb(OB_STEPS[i - 1]);
+  }
+  function obNext() { const i = OB_STEPS.indexOf(ob.step); renderOb(OB_STEPS[i + 1]); }
+
+  function obFrame(say, contentHTML, { next = "Continue", canNext = true, progress = true, mascotState = "talk" } = {}) {
+    const i = OB_STEPS.indexOf(ob.step);
+    const pct = Math.round(((i + 1) / OB_STEPS.length) * 100);
+    ob.el.innerHTML = `
+      <div class="ob-screen">
+        <div class="ob-top">
+          <button class="icon-btn ob-back" aria-label="Back">←</button>
+          ${progress ? `<div class="ob-progress"><i style="width:${pct}%"></i></div>` : `<div style="flex:1"></div>`}
+        </div>
+        <div class="ob-talk"><div class="ob-m"></div><div class="bubble">${say}</div></div>
+        <div class="ob-content">${contentHTML}</div>
+        <div class="ob-bottom">${next ? `<button class="btn btn-primary btn-block" id="ob-next" ${canNext ? "" : "disabled"}>${esc(next)}</button>` : ""}</div>
+      </div>`;
+    $(".ob-m", ob.el).appendChild(mascotEl(92, mascotState));
+    $(".ob-back", ob.el).onclick = obBack;
+    const nb = $("#ob-next", ob.el);
+    if (nb) nb.onclick = obNext;
+    return nb;
+  }
+  const enableNext = (on) => { const b = $("#ob-next", ob.el); if (b) b.disabled = !on; };
+
+  function fakeLoading(btn, text, ms, done) {
+    btn.disabled = true;
+    const old = btn.innerHTML;
+    btn.innerHTML = `<span class="btn-spin"></span> ${esc(text)}`;
+    setTimeout(() => { btn.innerHTML = old; btn.disabled = false; done(); }, ms);
+  }
+
+  function renderOb(step) {
+    ob.step = step;
+    const d = ob.data;
+    if (step === "welcome") {
+      ob.el.innerHTML = `
+        <div class="ob-screen ob-welcome">
+          <div class="ob-hero"><div class="ob-hero-m"></div>
+            <h1 class="ob-title">Knowky</h1>
+            <p class="ob-tag">Learn something new with every swipe!</p></div>
+          <div class="ob-bottom">
+            <button class="btn btn-primary btn-block" id="ob-start">Get started</button>
+            <button class="btn btn-ghost btn-block" id="ob-login">I already have an account</button>
+          </div>
+        </div>`;
+      $(".ob-hero-m", ob.el).appendChild(mascotEl(190, "bob"));
+      $("#ob-start", ob.el).onclick = () => obGo("name");
+      $("#ob-login", ob.el).onclick = () => obGo("login");
+      return;
+    }
+    if (step === "name") {
+      obFrame("Hi there! I'm <b>Hoot</b>, your Knowky buddy. What should I call you?",
+        `<input class="ob-input" id="ob-name" maxlength="16" placeholder="Your name" value="${esc(d.name || "")}" />`, { canNext: !!(d.name || "").trim() });
+      const inp = $("#ob-name", ob.el);
+      inp.oninput = () => { d.name = inp.value.trim(); enableNext(!!d.name); };
+      inp.onkeydown = (e) => { if (e.key === "Enter" && d.name) obNext(); };
+      setTimeout(() => inp.focus(), 250);
+      return;
+    }
+    if (step === "age") {
+      obFrame(`Nice to meet you, <b>${esc(d.name)}</b>! How old are you?`,
+        `<div class="ob-list">${AGES.map((a) => `<button class="ob-opt ${d.age === a ? "sel" : ""}" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div>`, { canNext: !!d.age });
+      ob.el.querySelectorAll(".ob-opt").forEach((b) => (b.onclick = () => {
+        d.age = b.dataset.v; ob.el.querySelectorAll(".ob-opt").forEach((x) => x.classList.toggle("sel", x === b)); enableNext(true);
+      }));
+      return;
+    }
+    if (step === "topics") {
+      obFrame("What do you love learning about? Pick at least 3!",
+        `<div class="ob-topics">${TOPICS.map((t) => `<button class="ob-topic ${d.topics.includes(t.name) ? "sel" : ""}" data-v="${esc(t.name)}"><span class="ob-tt">${esc(t.name === "Inventions & Technology" ? "Inventions" : t.name === "Earth & Geography" ? "Geography" : t.name)}</span><span class="ob-check">✓</span></button>`).join("")}</div>`,
+        { canNext: d.topics.length >= 3 });
+      ob.el.querySelectorAll(".ob-topic").forEach((b) => {
+        const t = TOPIC[b.dataset.v];
+        b.style.backgroundColor = t.color;
+        imageFor(t.cover).then((r) => { if (r) b.style.backgroundImage = `url("${r.src}")`; });
+        b.onclick = () => {
+          const v = b.dataset.v;
+          d.topics = d.topics.includes(v) ? d.topics.filter((x) => x !== v) : [...d.topics, v];
+          b.classList.toggle("sel", d.topics.includes(v));
+          enableNext(d.topics.length >= 3);
+        };
+      });
+      return;
+    }
+    if (step === "goal") {
+      obFrame("How many facts do you want to learn each day? Hit your goal every day to keep your streak!",
+        `<div class="ob-list">${GOALS.map((g) => `<button class="ob-opt ob-goal ${d.goal === g.n ? "sel" : ""}" data-v="${g.n}"><b>${g.label}</b><span>${g.sub}</span>${g.rec ? `<em>Recommended</em>` : ""}</button>`).join("")}</div>`, { canNext: !!d.goal });
+      ob.el.querySelectorAll(".ob-opt").forEach((b) => (b.onclick = () => {
+        d.goal = Number(b.dataset.v); ob.el.querySelectorAll(".ob-opt").forEach((x) => x.classList.toggle("sel", x === b)); enableNext(true);
+      }));
+      return;
+    }
+    if (step === "avatar") {
+      obFrame("Pick your look! You can change it later in your Profile.",
+        `<div class="ob-avatars">${AVATARS.map((a) => `<button class="ob-av ${d.avatar === a ? "sel" : ""}">${a}</button>`).join("")}</div>`, { canNext: !!d.avatar });
+      ob.el.querySelectorAll(".ob-av").forEach((b) => (b.onclick = () => {
+        d.avatar = b.textContent; ob.el.querySelectorAll(".ob-av").forEach((x) => x.classList.toggle("sel", x === b)); enableNext(true);
+      }));
+      return;
+    }
+    if (step === "remind") {
+      const times = ["Morning", "After school", "Evening"];
+      obFrame("Can I remind you to learn every day? A little each day goes a long way!",
+        `<div class="ob-list">${times.map((t) => `<button class="ob-opt ${d.reminder === t ? "sel" : ""}" data-v="${t}">⏰ ${t}</button>`).join("")}</div>
+         <button class="ob-link" id="ob-noremind">Not now</button>`, { next: "Remind me", canNext: !!d.reminder });
+      ob.el.querySelectorAll(".ob-opt").forEach((b) => (b.onclick = () => {
+        d.reminder = b.dataset.v; ob.el.querySelectorAll(".ob-opt").forEach((x) => x.classList.toggle("sel", x === b)); enableNext(true);
+      }));
+      $("#ob-noremind", ob.el).onclick = () => { d.reminder = null; obNext(); };
+      return;
+    }
+    if (step === "signup") {
+      obFrame("Create a profile so your progress is saved!",
+        `<div class="ob-auth">
+          <button class="btn-social" id="ob-google">${GOOGLE_G}<span>Continue with Google</span></button>
+          <div class="ob-or"><span>or</span></div>
+          <input class="ob-input" id="ob-email" type="email" placeholder="Email (a parent's is fine)" value="${esc(d.email || "")}" />
+          <input class="ob-input" id="ob-pass" type="password" placeholder="Password (6+ characters)" />
+          <div class="ob-err" id="ob-err"></div>
+          <button class="ob-link" id="ob-skip">Skip for now</button>
+          <div class="ob-demo">Demo only: no real account is created and nothing is sent anywhere.</div>
+        </div>`, { next: "Create account" });
+      const btn = $("#ob-next", ob.el);
+      ob.el.querySelectorAll(".ob-input").forEach((i) => (i.oninput = () => ($("#ob-err", ob.el).textContent = "")));
+      btn.onclick = () => {
+        const email = $("#ob-email", ob.el).value.trim(), pass = $("#ob-pass", ob.el).value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#ob-err", ob.el).textContent = "Please enter a valid email."; return; }
+        if (pass.length < 6) { $("#ob-err", ob.el).textContent = "Password needs at least 6 characters."; return; }
+        d.email = email; d.provider = "email";
+        fakeLoading(btn, "Creating your account…", 1100, () => obGo("done"));
+      };
+      $("#ob-google", ob.el).onclick = () => { d.email = "learner@gmail.com"; d.provider = "google"; fakeLoading($("#ob-google", ob.el), "Connecting…", 1000, () => obGo("done")); };
+      $("#ob-skip", ob.el).onclick = () => { d.email = ""; d.provider = "guest"; obGo("done"); };
+      return;
+    }
+    if (step === "done") {
+      const favs = d.topics.slice(0, 3).map((t) => (t === "Inventions & Technology" ? "Inventions" : t === "Earth & Geography" ? "Geography" : t)).join(", ");
+      obFrame(`You're all set, <b>${esc(d.name)}</b>! Let's start learning!`,
+        `<div class="ob-summary">
+          <div class="ob-sum"><span>🎯</span><div><b>${d.goal} facts a day</b><small>Your daily goal</small></div></div>
+          <div class="ob-sum"><span>❤️</span><div><b>${esc(favs)}${d.topics.length > 3 ? " + more" : ""}</b><small>Your favourite topics</small></div></div>
+          <div class="ob-sum"><span>⏰</span><div><b>${d.reminder ? esc(d.reminder) : "No reminders"}</b><small>Daily reminder</small></div></div>
+        </div>`, { next: "Start learning", mascotState: "cheer" });
+      $(".ob-back", ob.el).style.visibility = "hidden";
+      confetti();
+      $("#ob-next", ob.el).onclick = finishOnboarding;
+      return;
+    }
+    if (step === "login") {
+      ob.el.innerHTML = `
+        <div class="ob-screen">
+          <div class="ob-top"><button class="icon-btn ob-back" aria-label="Back">←</button><div style="flex:1"></div></div>
+          <div class="ob-login-head"><div class="ob-lm"></div><h2>Welcome back!</h2><p class="muted">Log in to continue learning</p></div>
+          <div class="ob-auth">
+            <input class="ob-input" id="lg-email" type="email" placeholder="Email" value="${esc((S.account && S.account.email) || "")}" />
+            <input class="ob-input" id="lg-pass" type="password" placeholder="Password" />
+            <div class="ob-err" id="lg-err"></div>
+            <button class="btn btn-primary btn-block" id="lg-go">Log in</button>
+            <button class="ob-link" id="lg-forgot">Forgot password?</button>
+            <div class="ob-or"><span>or</span></div>
+            <button class="btn-social" id="lg-google">${GOOGLE_G}<span>Continue with Google</span></button>
+            <button class="ob-link" id="lg-new">New to Knowky? <b>Get started</b></button>
+            <div class="ob-demo">Demo only: any email and password will work.</div>
+          </div>
+        </div>`;
+      $(".ob-lm", ob.el).appendChild(mascotEl(120, "bob"));
+      $(".ob-back", ob.el).onclick = () => obGo("welcome");
+      const go = $("#lg-go", ob.el);
+      ob.el.querySelectorAll(".ob-input").forEach((i) => (i.oninput = () => ($("#lg-err", ob.el).textContent = "")));
+      go.onclick = () => {
+        const email = $("#lg-email", ob.el).value.trim(), pass = $("#lg-pass", ob.el).value;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#lg-err", ob.el).textContent = "Please enter a valid email."; return; }
+        if (!pass) { $("#lg-err", ob.el).textContent = "Please enter your password."; return; }
+        fakeLoading(go, "Logging in…", 1000, () => finishLogin(email, "email"));
+      };
+      $("#lg-google", ob.el).onclick = () => fakeLoading($("#lg-google", ob.el), "Connecting…", 1000, () => finishLogin("learner@gmail.com", "google"));
+      $("#lg-forgot", ob.el).onclick = () => toast("Demo: a reset link would be sent to your email");
+      $("#lg-new", ob.el).onclick = () => obGo("name");
+      return;
+    }
+  }
+
+  function finishOnboarding() {
+    const d = ob.data;
+    S.name = d.name || "Explorer"; S.avatar = d.avatar || S.avatar; S.age = d.age; S.topics = d.topics; S.goal = d.goal || 10;
+    S.reminder = d.reminder; S.account = d.email ? { email: d.email, provider: d.provider } : { email: "", provider: "guest" };
+    S.onboarded = true; S.loggedIn = true;
+    persist();
+    hideOnboarding();
+    afterLogin();
+  }
+  function finishLogin(email, provider) {
+    S.account = { email, provider }; S.loggedIn = true;
+    if (!S.onboarded) { S.onboarded = true; if (S.name === "Explorer") S.name = email.split("@")[0].slice(0, 16); }
+    persist();
+    hideOnboarding();
+    afterLogin();
+    toast(`Welcome back, ${S.name}!`);
+  }
+  function afterLogin() {
+    updateHeader();
+    switchTab("facts");
+    mainDeck.reset();
+  }
+  $("#logout-btn").onclick = () => showModal({ emoji: "👋", title: "Log out?", text: "Your progress stays saved on this phone.",
+    actions: [{ label: "Stay", primary: true }, { label: "Log out", onClick: () => { S.loggedIn = false; persist(); ob.data = null; showOnboarding("login"); } }] });
+
   // ================================================================ INIT
   document.addEventListener("visibilitychange", () => { if (!document.hidden && ui.tab === "profile") renderProfile(); });
   for (let k = 0; k < 6; k++) ui.globalChallenges.push(makeGlobalChallenge());
@@ -1098,5 +1424,7 @@
   }, 30000);
   renderHotTopics();
   updateHeader();
-  requestAnimationFrame(() => mainDeck.render());
+  if (!S.onboarded) showOnboarding("welcome");
+  else if (!S.loggedIn) showOnboarding("login");
+  else requestAnimationFrame(() => mainDeck.render());
 })();

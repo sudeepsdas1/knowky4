@@ -262,5 +262,57 @@ window.KNOWKY_TOPICS = [
       ["Which invention keeps food cold?", "Refrigerator", "Oven", "Toaster", "Kettle"],
       ["Who sent the first radio signal across the Atlantic Ocean in 1901?", "Guglielmo Marconi", "Thomas Edison", "Alexander Graham Bell", "The Wright brothers"]
     ]
+  },
+  {
+    name: "Tech", emoji: "💻", color: "#5B6CFF", cover: "Data center",
+    keywords: ["tech", "technology", "computers", "computer", "coding", "code", "programming", "internet", "apps", "gadgets", "phones", "phone", "smartphone", "games", "video games", "ai", "robots", "digital", "cyber"],
+    questions: [
+      ["Computers store everything using which two digits?", "0 and 1", "1 and 2", "5 and 10", "7 and 9"],
+      ["What was the very first 'computer bug'?", "A real moth", "A spider", "A ladybird", "A beetle"],
+      ["What is a tiny dot of light on a screen called?", "Pixel", "Byte", "Chip", "Cell"],
+      ["Which block-based coding language was made at MIT for kids?", "Scratch", "Python", "Java", "C++"],
+      ["Bluetooth is named after a…", "Viking king", "Blue whale", "Famous scientist", "Tooth fairy"],
+      ["Most computer chips are made from…", "Silicon", "Gold", "Wood", "Rubber"],
+      ["What do fibre-optic cables use to carry data?", "Light", "Water", "Sound", "Air"],
+      ["How does most internet data travel between continents?", "Through undersea cables", "By plane", "By ship", "By pigeons"],
+      ["In which country were the first emojis made?", "Japan", "USA", "India", "France"],
+      ["What does USB stand for?", "Universal Serial Bus", "United System Box", "Ultra Speed Button", "User Screen Board"],
+      ["What does a VR headset do?", "Shows you a 3D virtual world", "Cleans the air", "Plays the radio", "Prints paper"],
+      ["A harmful program that spreads between computers is called a…", "Virus", "Cookie", "Widget", "Pixel"],
+      ["Which tiny sensor tells a phone which way is up?", "Accelerometer", "Thermometer", "Barometer", "Microphone"],
+      ["What kind of battery do most phones use?", "Lithium-ion", "Lead", "Potato", "Coal"],
+      ["A drone is a…", "Flying robot", "Kind of fish", "Board game", "Computer bug"],
+      ["Morse code sends messages using…", "Dots and dashes", "Colours", "Pictures", "Smells"],
+      ["Who wrote one of the first computer programs in the 1840s?", "Ada Lovelace", "Marie Curie", "Albert Einstein", "Isaac Newton"],
+      ["Why don't most touchscreens work with gloves?", "They need a tiny charge from your finger", "Gloves are too warm", "Screens dislike wool", "Gloves are too heavy"],
+      ["What does a self-driving car use to 'see' the road?", "Cameras and sensors", "Mirrors only", "Magnets", "A map on paper"],
+      ["Pong, one of the first popular video games, was like which sport?", "Table tennis", "Cricket", "Football", "Chess"]
+    ]
+  },
+  {
+    name: "Finance", emoji: "💰", color: "#0FA67E", cover: "Gold coin",
+    keywords: ["finance", "money", "coins", "coin", "banks", "bank", "saving", "savings", "rupee", "rupees", "economics", "business", "shares", "stocks", "stock market", "budget", "currency", "piggy bank"],
+    questions: [
+      ["What did people do before money was invented?", "Swapped goods (barter)", "Used phones", "Used cards", "Used stamps"],
+      ["Where were some of the first coins made?", "Lydia (in today's Turkey)", "Japan", "Brazil", "Australia"],
+      ["Which country first used paper money?", "China", "India", "Egypt", "England"],
+      ["What is India's money called?", "Rupee", "Dollar", "Yen", "Euro"],
+      ["How many paise make one rupee?", "100", "10", "50", "1,000"],
+      ["Which bank issues India's banknotes?", "Reserve Bank of India", "State Bank of India", "World Bank", "Any bank"],
+      ["What do banks pay you for saving money with them?", "Interest", "Taxes", "Fines", "Fees"],
+      ["A plan for spending and saving money is called a…", "Budget", "Bill", "Loan", "Receipt"],
+      ["Buying a share means you own…", "A tiny part of a company", "A whole bank", "A house", "A gold coin"],
+      ["Which is Asia's oldest stock exchange?", "Bombay Stock Exchange", "Tokyo Stock Exchange", "Shanghai Stock Exchange", "Singapore Exchange"],
+      ["When prices slowly go up over time, it's called…", "Inflation", "Saving", "Profit", "Interest"],
+      ["Factories that make coins are called…", "Mints", "Mills", "Labs", "Banks"],
+      ["Which shells were once used as money?", "Cowrie shells", "Snail shells", "Oyster shells", "Turtle shells"],
+      ["Money left over after paying all your costs is called…", "Profit", "Loss", "Tax", "Loan"],
+      ["What do taxes help pay for?", "Roads, schools and hospitals", "Only toys", "Only sweets", "Nothing"],
+      ["Where did the world's first cash machine (ATM) open in 1967?", "London", "Mumbai", "New York", "Tokyo"],
+      ["Money you borrow and pay back later with interest is a…", "Loan", "Gift", "Salary", "Tip"],
+      ["Which is the symbol for the Indian rupee?", "₹", "$", "€", "£"],
+      ["Fake money is called…", "Counterfeit", "Coupon", "Credit", "Change"],
+      ["Which of these is a NEED, not a want?", "Food", "Video game", "Toy car", "Ice cream"]
+    ]
   }
 ];
