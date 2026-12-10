@@ -16,13 +16,13 @@
         <span class="brand-name">Knowky</span>
       </div>
       <div class="pills">
+        <span class="pill pill-flame" title="Facts learned today">
+          <svg viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/><path fill="#FFC800" d="M12 12.2c.6 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.5.9-2.5 1.6-3.1.1.7.4 1.1.9 1.3-.1-1.1 0-2 .1-2.8z"/></svg>
+          <b id="hdr-today">0</b>
+        </span>
         <span class="pill pill-star" title="Stars: +1 for every new fact you view">
           <svg viewBox="0 0 24 24"><path fill="#FFC800" stroke="#E5A800" stroke-width="1.2" stroke-linejoin="round" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
           <b id="hdr-stars">0</b>
-        </span>
-        <span class="pill pill-trophy" title="Trophies: earned by winning quizzes">
-          <svg viewBox="0 0 24 24"><path fill="#FF9600" d="M7 2.5h10V4h3.5v3.2A4.3 4.3 0 0 1 16.4 11.5 5.1 5.1 0 0 1 13 14.4V17h3.2v3.5H7.8V17H11v-2.6a5.1 5.1 0 0 1-3.4-2.9A4.3 4.3 0 0 1 3.5 7.2V4H7zM5.5 6v1.2A2.3 2.3 0 0 0 7 9.4V6zm13 0H17v3.4a2.3 2.3 0 0 0 1.5-2.2z"/></svg>
-          <b id="hdr-trophies">0</b>
         </span>
       </div>
     </header>
@@ -40,6 +40,10 @@
         <div class="deck-wrap">
           <div class="deck" id="deck"></div>
           <div class="topic-panel hidden" id="topic-panel"></div>
+        </div>
+        <div class="deck-controls" id="deck-controls">
+          <button class="prev-btn" aria-label="Previous fact"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="next-btn btn btn-primary">Next fact</button>
         </div>
       </section>
 
@@ -61,7 +65,7 @@
 
           <div class="mode-grid">
             <button class="mode-card mode-random" id="btn-random">
-              <img class="mode-art" src="img/mascot/dice.webp" alt="" />
+              <img class="mode-art" src="img/mascot/mystery-box.webp" alt="" />
               <span class="mode-title">Random Quizzy</span>
             </button>
             <button class="mode-card mode-solo" id="btn-solo">
@@ -81,6 +85,30 @@
         </div>
       </section>
 
+      <!-- LEADERBOARD (daily) -->
+      <section id="screen-leader" class="screen scroll" aria-label="Leaderboard">
+        <div class="pad">
+          <div class="lb-hero">
+            <div id="lb-mascot"></div>
+            <div>
+              <h2>Today's leaderboard</h2>
+              <div class="muted small" id="lb-reset">Resets at midnight</div>
+            </div>
+          </div>
+          <div class="lb-rewards">
+            <div class="rw rw1"><span>🥇</span><b>+50</b><small>1st</small></div>
+            <div class="rw rw2"><span>🥈</span><b>+30</b><small>2nd</small></div>
+            <div class="rw rw3"><span>🥉</span><b>+20</b><small>3rd</small></div>
+          </div>
+          <div class="lb-note">The top 3 at the end of each day win bonus trophies!</div>
+          <div class="lb-podium" id="lb-podium"></div>
+          <div class="lb-head"><span>#</span><span>Player</span><span>Games</span><span>Trophies</span></div>
+          <div class="lb-list" id="lb-list"></div>
+          <div class="section-head"><h2>Yesterday's winners</h2></div>
+          <div id="lb-yesterday" class="lb-list"></div>
+        </div>
+      </section>
+
       <!-- PROFILE -->
       <section id="screen-profile" class="screen scroll" aria-label="Profile">
         <div class="pad">
@@ -95,14 +123,13 @@
 
           <div class="streak-card">
             <div class="streak-top">
-              <svg class="flame" viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/><path fill="#FFC800" d="M12 12.2c.6 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.5.9-2.5 1.6-3.1.1.7.4 1.1.9 1.3-.1-1.1 0-2 .1-2.8z"/></svg>
+              <div class="flame-wrap" title="Facts learned today"><svg class="flame" viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/><path fill="#FFC800" d="M12 13.2c1 1.7 3.4 2.5 3.4 5a3.4 3.4 0 0 1-6.8 0c0-1.7 1.2-2.8 2-3.5.2.8.5 1.2 1 1.4-.1-1.2.1-2.1.4-2.9z"/></svg><span id="flame-num">0</span></div>
               <div class="streak-text">
                 <div class="streak-num"><span id="streak-count">0</span> day streak</div>
                 <div class="muted small" id="streak-goal-text">Learn 10 Knowky facts daily to maintain your streak</div>
               </div>
             </div>
             <div class="today-bar"><div class="today-fill" id="today-fill"></div></div>
-            <div class="today-label" id="today-label">0 / 10 facts today</div>
             <div class="week" id="week"></div>
           </div>
 
@@ -137,6 +164,9 @@
       <button class="tab tab-center active" data-tab="facts">
         <img src="img/mascot/owl-small.webp" alt="" /><span>Knowky</span>
       </button>
+      <button class="tab" data-tab="leader">
+        <svg viewBox="0 0 24 24"><path d="M3 21V13h5v8M8 21V8h8v13M16 21v-6h5v6M2 21h20" stroke-linejoin="round" stroke-linecap="round"/></svg><span>Leaderboard</span>
+      </button>
       <button class="tab" data-tab="profile">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke-linecap="round"/></svg><span>Profile</span>
       </button>
@@ -150,6 +180,10 @@
         <span style="width:42px"></span>
       </div>
       <div class="deck-wrap"><div class="deck" id="saved-deck"></div></div>
+      <div class="deck-controls" id="sv-controls">
+        <button class="prev-btn" aria-label="Previous fact"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="next-btn btn btn-primary">Next fact</button>
+      </div>
     </div>
 
     <div class="overlay hidden" id="overlay"></div>

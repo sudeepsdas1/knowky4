@@ -142,7 +142,7 @@
     setTimeout(() => t.remove(), 2000);
   }
   function bump(sel) { const p = $(sel).closest(".pill"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
-  function updateHeader() { $("#hdr-stars").textContent = S.stars; $("#hdr-trophies").textContent = S.trophies; }
+  function updateHeader() { $("#hdr-stars").textContent = S.stars; $("#hdr-today").textContent = S.daily[dayKey(new Date())] || 0; }
   function confetti() {
     const colors = ["#1CB0F6", "#FFC800", "#58CC02", "#FF9600", "#CE82FF", "#FF4B6E"];
     for (let i = 0; i < 70; i++) {
@@ -178,13 +178,14 @@
     else closeTopicPanel();
     if (tab === "trivia") renderTrivia();
     if (tab === "profile") renderProfile();
+    if (tab === "leader") renderLeaderboard();
   }
   document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
 
   // ================================================================ KNOWKY FACTS — topics & hot topics
   // 15 hot topics: the 10 main topics plus 5 cross-topic collections.
   const FILTERS = {
-    all: { label: "All topics" },
+    all: { label: "Random", cover: null },
     "Dinosaurs": { label: "Dinosaurs", topic: "Dinosaurs" },
     "Space": { label: "Space", topic: "Space" },
     "Animals": { label: "Animals", topic: "Animals" },
@@ -203,7 +204,7 @@
     "Plants & Nature": { label: "Nature", topic: "Plants & Nature" },
     "Earth & Geography": { label: "Geography", topic: "Earth & Geography" },
   };
-  const HOT_ORDER = ["Dinosaurs", "Space", "Animals", "Tech", "Finance", "india", "weird", "Oceans", "records", "Human Body", "Science", "Inventions & Technology", "History", "Plants & Nature", "Earth & Geography"]; // top 15
+  const HOT_ORDER = ["all", "Dinosaurs", "Space", "Animals", "Tech", "Finance", "india", "weird", "Oceans", "records", "Human Body", "Science", "Inventions & Technology", "History", "Plants & Nature", "Earth & Geography"]; // top 15
   const MAIN_TOPICS = TOPICS.map((t) => t.name);
   const SPECIAL = ["india", "weird", "records", "moon", "ancient"];
   function filterFacts(key) {
@@ -219,7 +220,7 @@
     row.innerHTML = "";
     HOT_ORDER.forEach((k, i) => {
       const c = el(`<button class="chip ${ui.filter === k ? "active" : ""}" data-k="${esc(k)}">${esc(FILTERS[k].label)}</button>`);
-      c.onclick = () => setFilter(ui.filter === k ? "all" : k);
+      c.onclick = () => setFilter(ui.filter === k && k !== "all" ? "all" : k);
       row.appendChild(c);
     });
   }
@@ -250,9 +251,8 @@
       t.onclick = () => setFilter(k);
       return t;
     };
-    const g0 = el(`<div class="tp-grid"></div>`); g0.appendChild(tile("all", "tp-all")); panel.appendChild(g0);
     panel.appendChild(el(`<div class="tp-sec">Topics</div>`));
-    const g1 = el(`<div class="tp-grid"></div>`); MAIN_TOPICS.forEach((name) => g1.appendChild(tile(name))); panel.appendChild(g1);
+    const g1 = el(`<div class="tp-grid"></div>`); g1.appendChild(tile("all", "tp-random")); MAIN_TOPICS.forEach((name) => g1.appendChild(tile(name))); panel.appendChild(g1);
     panel.appendChild(el(`<div class="tp-sec">Collections</div>`));
     const g2 = el(`<div class="tp-grid"></div>`); SPECIAL.forEach((k) => g2.appendChild(tile(k))); panel.appendChild(g2);
     panel.classList.remove("hidden");
@@ -272,7 +272,7 @@
     S.daily[k] = factsOn(k) + 1;
     const keys = Object.keys(S.daily).sort();
     if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((old) => delete S.daily[old]);
-    updateHeader(); bump("#hdr-stars");
+    updateHeader(); bump("#hdr-stars"); bump("#hdr-today");
     persist();
     if (S.daily[k] === goal()) toast(`🔥 Daily goal done! ${goal()} facts learned today`);
     const b = BADGES.find((x) => before < x.n && seen.size >= x.n);
@@ -331,8 +331,8 @@
     const right = k === qz.correct;
     const d = applyTrophies(right ? 1 : -1);
     showQuickResult(card, qz, true, d);
+    mainDeck.updateControls();
     toast(right ? "Correct! +1 trophy 🏆" : d < 0 ? "Oops! −1 trophy" : "Oops! Not quite");
-    if (right) bump("#hdr-trophies");
   }
   function showQuickResult(card, qz, animate, d) {
     card.querySelectorAll(".qopt").forEach((b, idx) => {
@@ -340,7 +340,7 @@
       if (idx === qz.correct) b.classList.add("correct"); else if (idx === qz.choice) b.classList.add("wrong");
     });
     const right = qz.choice === qz.correct;
-    $(".qfoot", card).innerHTML = `${right ? "🎉 Correct!" : `The answer is “${esc(qz.options[qz.correct])}”`} · <b>Swipe up to continue ↑</b>`;
+    $(".qfoot", card).innerHTML = `${right ? "🎉 Correct! +1 trophy" : `The answer is “${esc(qz.options[qz.correct])}”`}`;
     setMascot($(".mascot", card), right ? "cheer" : "sad");
   }
 
@@ -350,6 +350,8 @@
     const cache = new Map();
     let animating = false;
     const listMode = !!opts.list;
+    const nextBtn = opts.controls ? $(".next-btn", opts.controls) : null;
+    const prevBtn = opts.controls ? $(".prev-btn", opts.controls) : null;
 
     let sinceQuiz = 0;
     function pickNextId() {
@@ -385,21 +387,33 @@
           <div class="fimg" style="background:linear-gradient(150deg, ${shade(t.color, 0.35)}, ${t.color})">
             <span class="fallback">${t.emoji}</span>
             <img alt="" draggable="false" />
-            <span class="ftopic" style="background:${t.color}">${esc(f.topic)}</span>
+            <span class="ftopic" style="color:${shade(t.color, -0.2)}">${esc(f.topic)}</span>
             <span class="fsaved">${ICON_BOOKMARK}</span>
             <span class="fcredit"></span>
           </div>
           <div class="fbody">
             <h2 class="ftitle">${esc(f.fact)}</h2>
-            <div class="fexp-box" style="background:${shade(t.color, 0.88)}"><p class="fexp">${esc(f.more)}</p></div>
+            <p class="fexp">${esc(f.more)}</p>
+            <div class="factions">
+              <button class="react" data-r="mind"><span class="r-ic">🤯</span><span class="r-tx"><b>Mind blown</b><small>New to me!</small></span></button>
+              <button class="react" data-r="knew"><span class="r-ic">😊</span><span class="r-tx"><b>Knew it</b><small>Old news</small></span></button>
+              <button class="share-btn" aria-label="Share this fact"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </div>
           </div>
           <div class="stamp stamp-save">SAVE</div>
-          <div class="stamp stamp-share">SHARE</div>
         </article>`);
       const img = $("img", card);
       img.onload = () => img.classList.add("loaded");
       img.onerror = () => img.remove();
       imageFor(f.img).then((r) => { if (r) { img.src = r.src; $(".fcredit", card).textContent = r.credit ? "📷 " + r.credit : ""; } });
+      card.querySelectorAll(".react").forEach((b) => (b.onclick = () => {
+        const r = b.dataset.r;
+        S.reactions = S.reactions || {};
+        if (S.reactions[id] === r) delete S.reactions[id]; else S.reactions[id] = r;
+        persist(); updateStatus(card);
+        if (S.reactions[id]) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
+      }));
+      $(".share-btn", card).onclick = () => shareFact(id);
       cache.set(id, card);
       if (cache.size > 14) {
         const keep = feed.ids.slice(Math.max(0, feed.pos - 2), feed.pos + 4);
@@ -412,24 +426,35 @@
       if (isQuiz(id)) return;
       card.classList.toggle("saved", savedSet.has(id));
       $(".stamp-save", card).textContent = savedSet.has(id) ? "UNSAVE" : "SAVE";
+      const r = S.reactions && S.reactions[id];
+      card.querySelectorAll(".react").forEach((b) => b.classList.toggle("sel", b.dataset.r === r));
     }
     function fitText(card) {
       if (card.classList.contains("qcard")) return;
-      const box = $(".fexp-box", card), exp = $(".fexp", card);
-      if (!box || !box.clientHeight) return;
+      const exp = $(".fexp", card);
+      if (!exp || !exp.clientHeight) return;
       let ft = 20;
       card.style.setProperty("--ft", ft + "px");
-      const fits = (fe) => { card.style.setProperty("--fe", fe + "px"); return exp.scrollHeight <= box.clientHeight - 26; };
-      // grow the explanation text so it fills its box (between 13px and 23px)
-      let lo = 13, hi = 23, best = 13;
+      const fits = (fe) => { card.style.setProperty("--fe", fe + "px"); return exp.scrollHeight <= exp.clientHeight + 1; };
+      // grow the explanation text so it fills the space (between 13px and 20px)
+      let lo = 13, hi = 20, best = 13;
       while (hi - lo > 0.25) { const mid = (lo + hi) / 2; if (fits(mid)) { best = mid; lo = mid; } else hi = mid; }
       while (!fits(best) && ft > 16.5) { ft -= 0.5; card.style.setProperty("--ft", ft + "px"); }
       card.style.setProperty("--fe", best + "px");
     }
+    function updateControls() {
+      if (!nextBtn) return;
+      const id = feed.ids[feed.pos];
+      const quizLocked = isQuiz(id) && !quickQuizzes.get(id).answered;
+      const atEnd = listMode && feed.pos >= feed.ids.length - 1;
+      nextBtn.disabled = !feed.ids.length || quizLocked || atEnd;
+      nextBtn.textContent = quizLocked ? "Answer to continue" : atEnd && feed.ids.length ? "That's all!" : "Next fact";
+      prevBtn.disabled = !feed.ids.length || feed.pos === 0;
+    }
     function render() {
       if (!deckEl.offsetParent) return;
       ensureFeed();
-      if (!feed.ids.length) { deckEl.innerHTML = opts.emptyHTML || ""; return; }
+      if (!feed.ids.length) { deckEl.innerHTML = opts.emptyHTML || ""; updateControls(); return; }
       const slots = [
         ["is-prev", feed.ids[feed.pos - 1], 4],
         ["", feed.ids[feed.pos], 3],
@@ -449,10 +474,10 @@
       });
       slots.forEach(([cls, id]) => { if (cls === "" || cls === "is-next") fitText(cardFor(id)); });
       markSeen(feed.ids[feed.pos]);
+      updateControls();
       if (opts.onChange) opts.onChange(feed.pos, feed.ids.length);
     }
     const current = () => cardFor(feed.ids[feed.pos]);
-    const hasNext = () => listMode ? feed.pos < feed.ids.length - 1 : true;
     function animTo(node, transform, ms = 300) {
       return new Promise((res) => {
         if (!node) return res();
@@ -462,65 +487,56 @@
         setTimeout(() => { node.style.transitionDuration = ""; res(); }, ms + 30);
       });
     }
-    async function bounce(dir) {
-      const cur = current();
-      await animTo(cur, `translateY(${dir * 30}px)`, 140);
-      await animTo(cur, "none", 220);
-      cur.classList.remove("anim");
-    }
+    // "Next fact" button: the current card flies up and the next one comes forward
     async function goNext() {
       if (animating || !feed.ids.length) return;
-      if (!hasNext()) { animating = true; await bounce(-1); animating = false; toast(opts.endText || "That's the last card"); return; }
+      if (listMode && feed.pos >= feed.ids.length - 1) return;
       const curId = feed.ids[feed.pos];
-      if (isQuiz(curId) && !quickQuizzes.get(curId).answered) {
-        animating = true; await bounce(-1); animating = false; render(); toast("Pick an answer to continue!"); return;
-      }
+      if (isQuiz(curId) && !quickQuizzes.get(curId).answered) { toast("Pick an answer to continue!"); return; }
       animating = true;
       ensureFeed();
       const cur = current();
       const nid = feed.ids[feed.pos + 1], n2id = feed.ids[feed.pos + 2];
       const nxt = nid && cardFor(nid), nxt2 = n2id && cardFor(n2id);
-      if (nxt) { nxt.classList.remove("is-next"); if (!nxt.style.transform) nxt.style.transform = "translateY(11px) scale(.95)"; }
+      if (nxt) { nxt.classList.remove("is-next"); nxt.style.transform = "translateY(11px) scale(.95)"; }
       if (nxt2) { nxt2.classList.remove("is-next2"); nxt2.style.transform = "translateY(22px) scale(.9)"; }
       await Promise.all([
-        animTo(cur, "translateY(-118%) rotate(-3deg)", 280),
-        animTo(nxt, "none", 280),
-        animTo(nxt2, "translateY(11px) scale(.95)", 280),
+        animTo(cur, "translateY(-118%) rotate(-3deg)", 300),
+        animTo(nxt, "none", 300),
+        animTo(nxt2, "translateY(11px) scale(.95)", 300),
       ]);
       feed.pos++;
       animating = false;
       render();
     }
+    // back arrow: the previous card slides back down on top
     async function goPrev() {
-      if (animating || !feed.ids.length) return;
-      if (feed.pos === 0) { animating = true; await bounce(1); animating = false; toast("This is the first card. Swipe up for more!"); return; }
+      if (animating || !feed.ids.length || feed.pos === 0) return;
       animating = true;
       const prev = cardFor(feed.ids[feed.pos - 1]), cur = current();
       const nid = feed.ids[feed.pos + 1]; const nxt = nid && cardFor(nid);
       prev.classList.remove("is-prev");
-      if (!prev.style.transform) prev.style.transform = "translateY(calc(-100% - 60px))";
-      if (nxt) { nxt.classList.remove("is-next"); if (!nxt.style.transform) nxt.style.transform = "translateY(11px) scale(.95)"; }
+      prev.style.transform = "translateY(calc(-100% - 60px))";
+      if (nxt) { nxt.classList.remove("is-next"); nxt.style.transform = "translateY(11px) scale(.95)"; }
       await Promise.all([
-        animTo(prev, "none", 280),
-        animTo(cur, "translateY(11px) scale(.95)", 280),
-        animTo(nxt, "translateY(22px) scale(.9)", 280),
+        animTo(prev, "none", 300),
+        animTo(cur, "translateY(11px) scale(.95)", 300),
+        animTo(nxt, "translateY(22px) scale(.9)", 300),
       ]);
       feed.pos--;
       animating = false;
       render();
     }
-    async function sideSwipe(dir) { // -1 = left (save), 1 = right (share)
+    // swipe left = save (the only swipe gesture)
+    async function saveSwipe() {
       if (animating || !feed.ids.length) return;
-      if (isQuiz(feed.ids[feed.pos])) { // quiz cards can't be saved or shared
-        animating = true; await animTo(current(), "none", 220); current().classList.remove("anim"); animating = false; return;
-      }
-      animating = true;
       const cur = current();
+      if (isQuiz(feed.ids[feed.pos])) { animating = true; await animTo(cur, "none", 220); cur.classList.remove("anim"); animating = false; return; }
+      animating = true;
       const W = deckEl.clientWidth;
-      $(dir < 0 ? ".stamp-save" : ".stamp-share", cur).style.opacity = 1;
-      await animTo(cur, `translateX(${dir * W * 0.5}px) rotate(${dir * 10}deg)`, 200);
-      const id = feed.ids[feed.pos];
-      if (dir < 0) toggleSave(id); else shareFact(id);
+      $(".stamp-save", cur).style.opacity = 1;
+      await animTo(cur, `translateX(${-W * 0.5}px) rotate(-10deg)`, 200);
+      toggleSave(feed.ids[feed.pos]);
       updateStatus(cur);
       await animTo(cur, "none", 320);
       cur.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0));
@@ -528,85 +544,45 @@
       animating = false;
     }
 
-    // ---- touch / mouse gestures
     let drag = null;
     deckEl.addEventListener("pointerdown", (e) => {
-      if (animating || !feed.ids.length || e.target.closest(".qopt")) return;
-      drag = { x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0, pts: [[performance.now(), e.clientX, e.clientY]] };
+      if (animating || !feed.ids.length || e.target.closest("button")) return;
+      drag = { x: e.clientX, y: e.clientY, axis: null, dx: 0, t: performance.now() };
       deckEl.setPointerCapture(e.pointerId);
     });
     deckEl.addEventListener("pointermove", (e) => {
       if (!drag) return;
-      drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
-      drag.pts.push([performance.now(), e.clientX, e.clientY]); if (drag.pts.length > 6) drag.pts.shift();
+      drag.dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
       if (!drag.axis) {
-        if (Math.hypot(drag.dx, drag.dy) < 8) return;
-        drag.axis = Math.abs(drag.dx) > Math.abs(drag.dy) ? "x" : "y";
+        if (Math.hypot(drag.dx, dy) < 8) return;
+        drag.axis = Math.abs(drag.dx) > Math.abs(dy) ? "x" : "y";
       }
-      const H = deckEl.clientHeight;
+      if (drag.axis !== "x") return;
       const cur = current();
       cur.classList.remove("anim");
-      if (drag.axis === "y") {
-        const nid = feed.ids[feed.pos + 1]; const nxt = nid && cardFor(nid);
-        const prevId = feed.ids[feed.pos - 1];
-        if (drag.dy < 0 && hasNext()) {
-          const p = clamp(-drag.dy / H, 0, 1);
-          cur.style.transform = `translateY(${drag.dy}px) rotate(${drag.dy / H * 4}deg)`;
-          if (nxt) { nxt.classList.remove("anim"); nxt.style.transform = `translateY(${11 * (1 - p)}px) scale(${0.95 + 0.05 * p})`; }
-          if (prevId) cardFor(prevId).style.transform = "";
-        } else if (drag.dy > 0 && prevId) {
-          const prev = cardFor(prevId);
-          const p = clamp(drag.dy / H, 0, 1);
-          prev.classList.remove("anim");
-          prev.style.transform = `translateY(calc(-100% - 60px + ${drag.dy * 1.1}px))`;
-          cur.style.transform = `translateY(${11 * p}px) scale(${1 - 0.05 * p})`;
-          if (nxt) nxt.style.transform = "";
-        } else {
-          cur.style.transform = `translateY(${drag.dy * 0.25}px)`;
-        }
-      } else {
-        cur.style.transform = `translateX(${drag.dx}px) rotate(${drag.dx * 0.04}deg)`;
-        const o = clamp(Math.abs(drag.dx) / 110, 0, 1);
-        const ss = $(".stamp-save", cur), sh = $(".stamp-share", cur);
-        if (ss) ss.style.opacity = drag.dx < 0 ? o : 0;
-        if (sh) sh.style.opacity = drag.dx > 0 ? o : 0;
-      }
+      const dx = drag.dx < 0 ? drag.dx : drag.dx * 0.15; // only a left swipe does something
+      cur.style.transform = `translateX(${dx}px) rotate(${dx * 0.04}deg)`;
+      const ss = $(".stamp-save", cur);
+      if (ss) ss.style.opacity = drag.dx < 0 ? clamp(-drag.dx / 110, 0, 1) : 0;
     });
     function endDrag() {
       if (!drag) return;
       const d = drag; drag = null;
-      if (!d.axis) return;
-      const first = d.pts[0], last = d.pts[d.pts.length - 1];
-      const dt = Math.max(1, last[0] - first[0]);
-      const vx = (last[1] - first[1]) / dt, vy = (last[2] - first[2]) / dt;
-      const H = deckEl.clientHeight, W = deckEl.clientWidth;
+      if (d.axis !== "x") return;
+      const W = deckEl.clientWidth;
+      const v = d.dx / Math.max(1, performance.now() - d.t);
+      if (d.dx < -W * 0.25 || (v < -0.5 && d.dx < -40)) return saveSwipe();
       const cur = current();
-      if (d.axis === "y") {
-        if (d.dy < 0 && (d.dy < -H * 0.18 || (vy < -0.5 && d.dy < -30))) return goNext();
-        if (d.dy > 0 && feed.pos > 0 && (d.dy > H * 0.18 || (vy > 0.5 && d.dy > 30))) return goPrev();
-        if (d.dy > 40 && feed.pos === 0) toast("This is the first card. Swipe up for more!");
-        if (d.dy < -40 && !hasNext()) toast(opts.endText || "That's the last card");
-        animating = true;
-        const nid = feed.ids[feed.pos + 1];
-        const prevId = feed.ids[feed.pos - 1];
-        Promise.all([
-          animTo(cur, "none", 220),
-          nid ? animTo(cardFor(nid), "translateY(11px) scale(.95)", 220) : null,
-          prevId ? animTo(cardFor(prevId), "translateY(calc(-100% - 60px))", 220) : null,
-        ]).then(() => { animating = false; render(); });
-      } else {
-        if (Math.abs(d.dx) > W * 0.25 || (Math.abs(vx) > 0.5 && Math.abs(d.dx) > 40)) {
-          cur.style.transform = `translateX(${d.dx}px) rotate(${d.dx * 0.04}deg)`;
-          return sideSwipe(d.dx < 0 ? -1 : 1);
-        }
-        animating = true;
-        animTo(cur, "none", 220).then(() => { cur.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0)); cur.classList.remove("anim"); animating = false; });
-      }
+      animating = true;
+      animTo(cur, "none", 220).then(() => { cur.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0)); cur.classList.remove("anim"); animating = false; });
     }
     deckEl.addEventListener("pointerup", endDrag);
     deckEl.addEventListener("pointercancel", endDrag);
+    if (nextBtn) nextBtn.onclick = goNext;
+    if (prevBtn) prevBtn.onclick = goPrev;
 
-    return { render, reset, goNext, goPrev, sideSwipe, refresh: (id) => { const c = cache.get(id); if (c) updateStatus(c); }, isBusy: () => animating };
+    return { render, reset, goNext, goPrev, saveSwipe, updateControls, refresh: (id) => { const c = cache.get(id); if (c) updateStatus(c); }, isBusy: () => animating };
   }
 
   function toggleSave(id) {
@@ -631,10 +607,10 @@
     } catch (e) { /* user closed the share sheet */ }
   }
 
-  const mainDeck = createDeck($("#deck"), { quizEvery: QUICK_QUIZ_EVERY });
+  const mainDeck = createDeck($("#deck"), { quizEvery: QUICK_QUIZ_EVERY, controls: $("#deck-controls") });
   const savedDeck = createDeck($("#saved-deck"), {
     list: () => [...savedSet].reverse(),
-    endText: "That's all your saved facts!",
+    controls: $("#sv-controls"),
     emptyHTML: `<div class="deck-empty"><img src="img/mascot/owl-book.webp" alt=""><b>No saved facts yet</b>Swipe a fact card to the left to save it here.</div>`,
     onChange: (pos, n) => { $("#sv-count").textContent = n ? `(${pos + 1}/${n})` : ""; },
   });
@@ -657,10 +633,9 @@
   document.addEventListener("keydown", (e) => {
     const d = activeDeck();
     if (!d || modalOpen() || (typeof obOpen === "function" && obOpen()) || document.activeElement.tagName === "INPUT") return;
-    if (e.key === "ArrowUp") d.goNext();
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") d.goNext();
     else if (e.key === "ArrowDown") d.goPrev();
-    else if (e.key === "ArrowLeft") d.sideSwipe(-1);
-    else if (e.key === "ArrowRight") d.sideSwipe(1);
+    else if (e.key === "ArrowLeft") d.saveSwipe();
   });
   window.addEventListener("resize", () => { const d = activeDeck(); if (d && !d.isBusy()) d.render(); });
   // ================================================================ keyword -> topic
@@ -1013,13 +988,17 @@
   }
 
   function applyTrophies(delta) {
+    ensureLbDay();
     const before = S.trophies;
     S.trophies = Math.max(0, S.trophies + delta);
+    const actual = S.trophies - before;
+    S.lb.trophies += actual; // counts towards today's leaderboard
     updateHeader(); persist();
-    return S.trophies - before;
+    return actual;
   }
   function record(result, delta, quit = false) {
     S.played++;
+    ensureLbDay(); S.lb.games += 1;
     if (result === "win") S.wins++; else if (result === "loss") S.losses++; else if (result === "draw") S.draws++;
     S.history.unshift({ mode: match.mode, label: match.label, topic: match.topic || null, you: match.you, opp: match.opp,
       oppName: match.opponent ? match.opponent.name : null, result, delta, quit, ts: Date.now() });
@@ -1110,9 +1089,7 @@
     $("#streak-count").textContent = streakCount();
     const today = factsOn(todayKey());
     $("#today-fill").style.width = `${Math.min(100, (today / goal()) * 100)}%`;
-    const tl = $("#today-label");
-    tl.textContent = today >= goal() ? `✓ Done for today! ${today} facts learned` : `${today} / ${goal()} facts learned today`;
-    tl.classList.toggle("done", today >= goal());
+    $("#flame-num").textContent = today;
     const week = $("#week");
     week.innerHTML = "";
     const letters = ["S", "M", "T", "W", "T", "F", "S"];
@@ -1181,8 +1158,96 @@
   try { if (isNative() && window.capacitorApp) window.capacitorApp.App.addListener("backButton", handleBack); } catch (e) { /* browser */ }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") handleBack(); });
 
+  // ================================================================ DAILY LEADERBOARD
+  // Other players are simulated on the phone (no server). Their scores grow during the day and
+  // are the same for everyone on the same date. At the end of the day the top 3 get bonus trophies.
+  const LB_REWARDS = [50, 30, 20];
+  function seededRand(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function dayFraction() { const n = new Date(); return (n.getHours() * 60 + n.getMinutes()) / 1440; }
+  function lbBots(key, final) {
+    const r = seededRand("knowky-leaderboard-" + key);
+    const names = BOT_NAMES.map((n) => [r(), n]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 14);
+    const frac = final ? 1 : dayFraction();
+    return names.map((name) => {
+      const finalT = Math.round(3 + r() * r() * 75);
+      const finalG = Math.max(1, Math.round(finalT / (2 + r() * 4) + r() * 3));
+      const pace = 0.75 + r() * 0.6;
+      const f = clamp(frac * pace * 1.15, 0, 1);
+      return { name: name + ["", "", "_GK", "Kid", "99"][Math.floor(r() * 5)], avatar: AVATARS[Math.floor(r() * AVATARS.length)], trophies: Math.round(finalT * f), games: Math.round(finalG * f) };
+    });
+  }
+  function lbStandings(key, final, me) {
+    const rows = lbBots(key, final);
+    if (me) rows.push({ name: S.name, avatar: S.avatar, trophies: Math.max(0, me.trophies), games: me.games, me: true });
+    rows.sort((a, b) => b.trophies - a.trophies || b.games - a.games || (b.me ? 1 : 0) - (a.me ? 1 : 0));
+    return rows;
+  }
+  // roll over to a new day: award bonus trophies to yesterday's top 3
+  function ensureLbDay() {
+    const today = todayKey();
+    if (S.lb && S.lb.date === today) return;
+    if (S.lb && S.lb.date && (S.lb.trophies > 0 || S.lb.games > 0)) {
+      const rows = lbStandings(S.lb.date, true, S.lb);
+      const rank = rows.findIndex((x) => x.me);
+      if (rank > -1 && rank < 3) {
+        S.trophies += LB_REWARDS[rank];
+        S.lbAward = { date: S.lb.date, rank: rank + 1, reward: LB_REWARDS[rank], shown: false };
+      }
+    }
+    if (S.lb && S.lb.date) S.lbPrev = S.lb;
+    S.lb = { date: today, trophies: 0, games: 0 };
+    persist();
+  }
+  function showLbAward() {
+    if (!S.lbAward || S.lbAward.shown || ui.inMatch || modalOpen()) return;
+    const a = S.lbAward;
+    a.shown = true; persist(); updateHeader();
+    showModal({ title: `You came ${["1st", "2nd", "3rd"][a.rank - 1]} yesterday!`, text: `Amazing! You won ${a.reward} bonus trophies on the leaderboard.`, actions: [{ label: "Yay!", primary: true }] });
+    const m = $("#modal .modal"); m.insertBefore(mascotEl(110, "cheer"), m.firstChild); m.firstChild.style.margin = "0 auto";
+    confetti();
+  }
+  function lbRow(row, rank) {
+    const medal = rank <= 3 ? ["🥇", "🥈", "🥉"][rank - 1] : rank;
+    return el(`<div class="lb-row ${row.me ? "me" : ""}"><span class="lb-rank">${medal}</span><span class="lb-player"><span class="lb-av">${row.avatar}</span><b>${esc(row.me ? `${row.name} (you)` : row.name)}</b></span><span class="lb-games">${row.games}</span><span class="lb-tro">${ICON_TROPHY}${row.trophies}</span></div>`);
+  }
+  function renderLeaderboard() {
+    ensureLbDay();
+    const slot = $("#lb-mascot");
+    if (!slot.firstChild) slot.appendChild(mascotEl(78, "bob"));
+    const mins = Math.max(1, Math.round((1 - dayFraction()) * 1440));
+    $("#lb-reset").textContent = `Resets in ${Math.floor(mins / 60)}h ${mins % 60}m`;
+    const rows = lbStandings(todayKey(), false, S.lb);
+    // podium (2nd, 1st, 3rd)
+    const pod = $("#lb-podium");
+    pod.innerHTML = "";
+    [1, 0, 2].forEach((i) => {
+      const r = rows[i];
+      pod.appendChild(el(`<div class="pod pod${i + 1} ${r.me ? "me" : ""}"><div class="pod-av">${r.avatar}</div><div class="pod-name">${esc(r.me ? "You" : r.name)}</div><div class="pod-tro">${ICON_TROPHY}${r.trophies}</div><div class="pod-bar">${i + 1}</div></div>`));
+    });
+    const list = $("#lb-list");
+    list.innerHTML = "";
+    rows.forEach((r, i) => list.appendChild(lbRow(r, i + 1)));
+    // yesterday's winners
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const yk = dayKey(y);
+    const yRows = lbStandings(yk, true, S.lbPrev && S.lbPrev.date === yk ? S.lbPrev : null).slice(0, 3);
+    const yl = $("#lb-yesterday");
+    yl.innerHTML = "";
+    yRows.forEach((r, i) => {
+      const row = lbRow(r, i + 1);
+      $(".lb-games", row).textContent = `+${LB_REWARDS[i]}`;
+      $(".lb-games", row).classList.add("lb-bonus");
+      yl.appendChild(row);
+    });
+  }
+  setInterval(() => { if (ui.tab === "leader") renderLeaderboard(); }, 60000);
+
   // ================================================================ ONBOARDING + LOGIN (demo only — nothing is sent anywhere)
-  const OB_STEPS = ["name", "age", "topics", "goal", "avatar", "remind", "signup", "done"];
+  const OB_STEPS = ["name", "age", "topics", "goal", "avatar", "remind", "done"];
   const ob = { el: null, step: "welcome", data: null };
   const GOALS = [
     { n: 5, label: "Casual", sub: "5 facts a day" },
@@ -1409,6 +1474,7 @@
   }
   function afterLogin() {
     updateHeader();
+    setTimeout(showLbAward, 800);
     switchTab("facts");
     mainDeck.reset();
   }
@@ -1416,7 +1482,13 @@
     actions: [{ label: "Stay", primary: true }, { label: "Log out", onClick: () => { S.loggedIn = false; persist(); ob.data = null; showOnboarding("login"); } }] });
 
   // ================================================================ INIT
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && ui.tab === "profile") renderProfile(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    ensureLbDay(); updateHeader();
+    if (S.loggedIn) setTimeout(showLbAward, 600);
+    if (ui.tab === "profile") renderProfile();
+    if (ui.tab === "leader") renderLeaderboard();
+  });
   for (let k = 0; k < 6; k++) ui.globalChallenges.push(makeGlobalChallenge());
   setInterval(() => {
     if (ui.globalChallenges.length < 8) { ui.globalChallenges.unshift(makeGlobalChallenge()); if (ui.tab === "trivia" && !ui.inMatch) renderTrivia(); }
@@ -1424,7 +1496,8 @@
   }, 30000);
   renderHotTopics();
   updateHeader();
+  ensureLbDay();
   if (!S.onboarded) showOnboarding("welcome");
   else if (!S.loggedIn) showOnboarding("login");
-  else requestAnimationFrame(() => mainDeck.render());
+  else { requestAnimationFrame(() => mainDeck.render()); setTimeout(showLbAward, 800); }
 })();
