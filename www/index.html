@@ -74,6 +74,11 @@
             </button>
           </div>
 
+          <div class="mode-row">
+            <button class="mode-wide" id="btn-challenge"><span class="mw-ic">🤝</span><span><b>Challenge a friend</b><small>Same 20 questions, beat their score</small></span><span class="chev">›</span></button>
+            <button class="mode-wide" id="btn-class"><span class="mw-ic">🏫</span><span><b>Classroom</b><small>Join your class with a code</small></span><span class="chev">›</span></button>
+          </div>
+
           <div class="section-head"><h2>Global Topics</h2></div>
           <form class="post-box" id="post-form" autocomplete="off">
             <input id="post-input" maxlength="30" placeholder="Type a topic, e.g. Planets" />
@@ -118,6 +123,7 @@
               <input id="profile-name" class="profile-name" maxlength="16" value="Explorer" aria-label="Your name" />
               <div class="muted small">Tap your name or avatar to change them</div>
             </div>
+            <button class="icon-btn gear" id="settings-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
           </div>
           <div class="avatar-picker hidden" id="avatar-picker"></div>
 
@@ -131,28 +137,38 @@
             </div>
             <div class="today-bar"><div class="today-fill" id="today-fill"></div></div>
             <div class="week" id="week"></div>
+            <div class="freeze-row"><span id="freeze-chip">❄️ 0 streak freezes</span><button class="link-btn" id="get-freeze">Get more</button></div>
           </div>
+
+          <div class="section-head"><h2>Weekly missions</h2><span class="muted small" id="missions-left"></span></div>
+          <div id="missions" class="missions"></div>
 
           <div class="stat-grid">
             <div class="stat stat-a"><div class="stat-val" id="st-stars">0</div><div class="stat-lbl">Stars</div></div>
             <div class="stat stat-c"><div class="stat-val" id="st-trophies">0</div><div class="stat-lbl">Trophies</div></div>
           </div>
 
+          <button class="saved-btn shop-btn" id="shop-btn">
+            <span class="saved-ic shop-ic"><img src="img/mascot/owl-small.webp" alt="" /></span>
+            <span class="saved-txt"><b>Hoot's shop</b><span class="muted small">Outfits, avatars and streak freezes</span></span>
+            <span class="chev">›</span>
+          </button>
           <button class="saved-btn" id="saved-btn">
             <span class="saved-ic"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span>
             <span class="saved-txt"><b>Saved facts</b><span class="muted small" id="saved-count">0 saved</span></span>
             <span class="chev">›</span>
           </button>
 
-          <div class="section-head"><h2>All badges</h2><span class="muted small" id="badge-next"></span></div>
-          <div class="badge-grid" id="badges"></div>
+          <div class="section-head"><h2>All badges</h2><span class="muted small" id="badge-count"></span></div>
+          <div class="muted small badge-next" id="badge-next"></div>
+          <div id="badges"></div>
 
           <div class="section-head"><h2>Recent games</h2></div>
           <div id="history" class="history"></div>
 
-          <div class="account-line" id="account-line"></div>
-          <button class="btn btn-ghost btn-block logout" id="logout-btn">Log out</button>
-          <button class="btn btn-ghost btn-block reset" id="reset-btn">Reset my progress</button>
+          <div class="account-line hidden" id="account-line"></div>
+          <button class="hidden" id="logout-btn">Log out</button>
+          <button class="hidden" id="reset-btn">Reset my progress</button>
         </div>
       </section>
     </main>
@@ -194,8 +210,11 @@
   <script src="js/vendor/capacitor.js"></script>
   <script src="js/vendor/capacitor-app.js"></script>
   <script src="js/vendor/capacitor-share.js"></script>
+  <script src="js/vendor/capacitor-haptics.js"></script>
+  <script src="js/vendor/capacitor-tts.js"></script>
   <script src="js/image-manifest.js"></script>
   <script src="js/data-facts.js"></script>
+  <script src="js/data-hooks.js"></script>
   <script src="js/data-questions.js"></script>
   <script src="js/app.js"></script>
 </body>
