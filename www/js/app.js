@@ -54,7 +54,7 @@
   const FACT = Object.fromEntries(FACTS.map((f) => [f.id, f]));
 
   const QUESTIONS_PER_GAME = 20;
-  const GAME_SECONDS = 40;
+  const GAME_SECONDS = 60;
   const AVATARS = ["🦊", "🐼", "🦁", "🐯", "🐸", "🐵", "🦄", "🐙", "🐧", "🐨", "🦖", "🐬"];
 
   // ================================================================ state (kept on this phone only)
@@ -64,11 +64,14 @@
     seen: [], saved: [], daily: {},
     onboarded: false, loggedIn: false, account: null, age: null, topics: [], goal: 10, reminder: null,
     wins: 0, losses: 0, draws: 0, played: 0, soloBest: null, history: [],
+    settings: null, freezes: 0, frozen: [], freezeCheck: null,
   };
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { saved = {}; }
   const S = Object.assign({}, defaults, saved);
   if (!S.daily || typeof S.daily !== "object") S.daily = {};
+  S.settings = Object.assign({ dark: false, sound: true, haptics: true }, S.settings || {});
+  if (!Array.isArray(S.frozen)) S.frozen = [];
   delete S.days; // old "days opened" streak is replaced by the 10-facts-a-day streak
   const seen = new Set(S.seen.filter((id) => FACT[id]));
   const savedSet = new Set(S.saved.filter((id) => FACT[id]));
@@ -86,7 +89,8 @@
   const goal = () => S.goal || 10; // chosen during onboarding (5, 10, 15 or 20)
   const todayKey = () => dayKey(new Date());
   const factsOn = (k) => S.daily[k] || 0;
-  const qualified = (k) => factsOn(k) >= goal();
+  // a day counts if the daily goal was hit, or a streak freeze covered it
+  const qualified = (k) => factsOn(k) >= goal() || S.frozen.includes(k);
   function streakCount() {
     const d = new Date();
     if (!qualified(dayKey(d))) d.setDate(d.getDate() - 1); // today still in progress: keep yesterday's streak alive
@@ -113,6 +117,10 @@
   }
   const earnedBadges = () => BADGES.filter((b) => seen.size >= b.n);
   const nextBadge = () => BADGES.find((b) => seen.size < b.n);
+
+  // extra "did you know" line for each fact (data-hooks.js), same order as the facts
+  const HOOKS = window.KNOWKY_HOOKS || {};
+  function hookFor(f) { const list = HOOKS[f.topic]; return list ? list[Number(f.id.split("#")[1])] || "" : ""; }
 
   // ================================================================ images (Wikipedia / Wikimedia Commons)
   const BUNDLED = window.KNOWKY_IMAGES || {};
@@ -142,7 +150,7 @@
     setTimeout(() => t.remove(), 2000);
   }
   function bump(sel) { const p = $(sel).closest(".pill"); p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
-  function updateHeader() { $("#hdr-stars").textContent = S.stars; $("#hdr-today").textContent = S.daily[dayKey(new Date())] || 0; }
+  function updateHeader() { $("#hdr-stars").textContent = S.stars; $("#hdr-trophies").textContent = S.trophies; }
   function confetti() {
     const colors = ["#1CB0F6", "#FFC800", "#58CC02", "#FF9600", "#CE82FF", "#FF4B6E"];
     for (let i = 0; i < 70; i++) {
@@ -272,15 +280,16 @@
     S.daily[k] = factsOn(k) + 1;
     const keys = Object.keys(S.daily).sort();
     if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((old) => delete S.daily[old]);
-    updateHeader(); bump("#hdr-stars"); bump("#hdr-today");
+    updateHeader(); bump("#hdr-stars");
     persist();
-    if (S.daily[k] === goal()) toast(`🔥 Daily goal done! ${goal()} facts learned today`);
+    if (S.daily[k] === goal()) { toast(`🔥 Daily goal done! ${goal()} facts learned today`); sfx("cheer"); haptic("success"); }
     const b = BADGES.find((x) => before < x.n && seen.size >= x.n);
     if (b) setTimeout(() => showBadgeModal(b), 450);
   }
   function showBadgeModal(b) {
-    if (ui.inMatch) { toast(`🏅 New badge: ${b.name}!`); return; }
+    if (ui.inMatch) { toast(`🏅 New badge: ${b.name}!`); sfx("cheer"); return; }
     showModal({ title: `New badge: ${b.name}!`, text: "You're a fact-finding star! Find all your badges in your Profile.", actions: [{ label: "Yay!", primary: true }] });
+    sfx("cheer"); haptic("success");
     const m = $("#modal .modal");
     const pop = el(`<div class="badge-pop">${badgeSVG(b)}</div>`);
     pop.prepend(mascotEl(96, "cheer"));
@@ -329,6 +338,7 @@
     if (qz.answered) return;
     qz.answered = true; qz.choice = k;
     const right = k === qz.correct;
+    sfx(right ? "pop" : "buzz"); haptic(right ? "light" : "error");
     const d = applyTrophies(right ? 1 : -1);
     showQuickResult(card, qz, true, d);
     mainDeck.updateControls();
@@ -393,10 +403,10 @@
           </div>
           <div class="fbody">
             <h2 class="ftitle">${esc(f.fact)}</h2>
-            <p class="fexp">${esc(f.more)}</p>
+            <div class="fexp"><p>${esc(f.more)}${hookFor(f) ? " " + esc(hookFor(f)) : ""}</p></div>
             <div class="factions">
-              <button class="react" data-r="mind"><span class="r-ic">🤯</span><span class="r-tx"><b>Mind blown</b><small>New to me!</small></span></button>
-              <button class="react" data-r="knew"><span class="r-ic">😊</span><span class="r-tx"><b>Knew it</b><small>Old news</small></span></button>
+              <span class="swipe-tip">Swipe left to save</span>
+              <button class="save-act" aria-label="Save this fact"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Save</span></button>
               <button class="share-btn" aria-label="Share this fact"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
           </div>
@@ -406,13 +416,7 @@
       img.onload = () => img.classList.add("loaded");
       img.onerror = () => img.remove();
       imageFor(f.img).then((r) => { if (r) { img.src = r.src; $(".fcredit", card).textContent = r.credit ? "📷 " + r.credit : ""; } });
-      card.querySelectorAll(".react").forEach((b) => (b.onclick = () => {
-        const r = b.dataset.r;
-        S.reactions = S.reactions || {};
-        if (S.reactions[id] === r) delete S.reactions[id]; else S.reactions[id] = r;
-        persist(); updateStatus(card);
-        if (S.reactions[id]) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
-      }));
+      $(".save-act", card).onclick = () => toggleSave(id);
       $(".share-btn", card).onclick = () => shareFact(id);
       cache.set(id, card);
       if (cache.size > 14) {
@@ -426,21 +430,21 @@
       if (isQuiz(id)) return;
       card.classList.toggle("saved", savedSet.has(id));
       $(".stamp-save", card).textContent = savedSet.has(id) ? "UNSAVE" : "SAVE";
-      const r = S.reactions && S.reactions[id];
-      card.querySelectorAll(".react").forEach((b) => b.classList.toggle("sel", b.dataset.r === r));
+      const sv = $(".save-act span", card);
+      if (sv) sv.textContent = savedSet.has(id) ? "Saved" : "Save";
     }
     function fitText(card) {
       if (card.classList.contains("qcard")) return;
       const exp = $(".fexp", card);
       if (!exp || !exp.clientHeight) return;
-      let ft = 20;
+      let ft = 19;
       card.style.setProperty("--ft", ft + "px");
       const fits = (fe) => { card.style.setProperty("--fe", fe + "px"); return exp.scrollHeight <= exp.clientHeight + 1; };
-      // grow the explanation text so it fills the space (between 13px and 20px)
-      let lo = 13, hi = 20, best = 13;
-      while (hi - lo > 0.25) { const mid = (lo + hi) / 2; if (fits(mid)) { best = mid; lo = mid; } else hi = mid; }
-      while (!fits(best) && ft > 16.5) { ft -= 0.5; card.style.setProperty("--ft", ft + "px"); }
-      card.style.setProperty("--fe", best + "px");
+      // small explanation text: 13.5px, shrinking to 11.5px if needed (it scrolls if it's still too long)
+      let fe = 13.5;
+      while (!fits(fe) && fe > 11.5) fe -= 0.5;
+      while (!fits(fe) && ft > 16.5) { ft -= 0.5; card.style.setProperty("--ft", ft + "px"); }
+      card.style.setProperty("--fe", fe + "px");
     }
     function updateControls() {
       if (!nextBtn) return;
@@ -586,6 +590,7 @@
   }
 
   function toggleSave(id) {
+    haptic("light");
     if (savedSet.has(id)) { savedSet.delete(id); toast("Removed from saved facts"); }
     else { savedSet.add(id); toast("Saved! Find it in your Profile"); }
     mainDeck.refresh(id); savedDeck.refresh(id);
@@ -823,24 +828,28 @@
     if (ui.tab === "trivia") renderTrivia();
   }
 
-  // ================================================================ SPEED ROUND ENGINE (20 questions · 40 seconds)
+  // ================================================================ SPEED ROUND ENGINE (20 questions · 60 seconds)
   let match = null;
-  function buildQuestions(topicName) {
+  function seededShuffle(arr, r) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  // with a seed (quiz rooms) every phone builds exactly the same questions in the same order
+  function buildQuestions(topicName, seed = null) {
+    const r = seed != null ? seededRand("room-" + seed) : null;
+    const mix = (a) => (r ? seededShuffle(a, r) : shuffle(a));
     const src = topicName ? TOPIC[topicName].questions.map((q) => ({ q, topic: topicName })) : TOPICS.flatMap((t) => t.questions.map((q) => ({ q, topic: t.name })));
-    return shuffle(src).slice(0, QUESTIONS_PER_GAME).map(({ q, topic }) => {
+    return mix(src).slice(0, QUESTIONS_PER_GAME).map(({ q, topic }) => {
       const [text, correct, ...wrong] = q;
-      const options = shuffle([correct, ...wrong]);
+      const options = mix([correct, ...wrong]);
       return { text, options, correct: options.indexOf(correct), topic };
     });
   }
   function later(fn, ms) { const id = setTimeout(fn, ms); if (match) match.timeouts.push(id); return id; }
   function stopTimers() { if (!match) return; match.timeouts.forEach(clearTimeout); clearInterval(match.tick); match.timeouts = []; }
 
-  function startMatch({ mode, topic, label, opponent = null }) {
+  function startMatch({ mode, topic, label, opponent = null, seed = null, room = null }) {
     closeModal();
     stopTimers();
     ui.inMatch = true;
-    match = { mode, topic, label, opponent: mode === "solo" ? null : opponent, questions: buildQuestions(topic),
+    match = { mode, topic, label, room, opponent: mode === "solo" || mode === "room" ? null : opponent, questions: buildQuestions(topic, seed),
       i: 0, you: 0, opp: 0, oppAnswered: 0, botEvents: [], timeouts: [], tick: null, locked: false, finished: false, started: false };
     $("#overlay").classList.remove("hidden");
     if (mode === "random") showMatchmaking();
@@ -960,6 +969,7 @@
     match.locked = true;
     const q = match.questions[match.i];
     const right = k === q.correct;
+    sfx(right ? "pop" : "buzz"); haptic(right ? "light" : "error");
     const buttons = $("#q-area").querySelectorAll(".opt");
     buttons.forEach((b, idx) => { if (idx === q.correct) b.classList.add("correct"); else if (idx === k) b.classList.add("wrong"); });
     if (right) {
@@ -994,14 +1004,15 @@
     const actual = S.trophies - before;
     S.lb.trophies += actual; // counts towards today's leaderboard
     updateHeader(); persist();
+    if (actual) bump("#hdr-trophies");
     return actual;
   }
-  function record(result, delta, quit = false) {
+  function record(result, delta, quit = false, friendScore = null) {
     S.played++;
     ensureLbDay(); S.lb.games += 1;
     if (result === "win") S.wins++; else if (result === "loss") S.losses++; else if (result === "draw") S.draws++;
     S.history.unshift({ mode: match.mode, label: match.label, topic: match.topic || null, you: match.you, opp: match.opp,
-      oppName: match.opponent ? match.opponent.name : null, result, delta, quit, ts: Date.now() });
+      oppName: match.opponent ? match.opponent.name : friendScore != null ? "Friend" : null, ...(friendScore != null ? { opp: friendScore } : {}), result, delta, quit, ts: Date.now() });
     S.history = S.history.slice(0, 15);
     persist();
   }
@@ -1033,7 +1044,27 @@
           <div class="delta ${delta > 0 ? "up" : delta < 0 ? "down" : "flat"}">${ICON_TROPHY} ${delta > 0 ? "+" : ""}${delta} trophies</div>
           <div class="muted small">${result === "win" ? `You won by ${margin}. Bigger wins earn more trophies!` : result === "loss" ? "Close games cost fewer trophies. Keep exploring facts to get even smarter!" : "Evenly matched!"}</div>
         </div>`;
-      if (result === "win") confetti();
+      if (result === "win") { confetti(); sfx("cheer"); haptic("success"); }
+    } else if (m.mode === "room") {
+      const delta = applyTrophies(Math.floor(m.you / 2));
+      const fs = m.room.score;
+      record("room", delta, false, fs);
+      const vs = fs == null ? null : m.you > fs ? "win" : m.you < fs ? "loss" : "draw";
+      const head = vs === "win" ? ["cheer", "You beat your friend!"] : vs === "loss" ? ["sad", "Your friend wins!"] : vs === "draw" ? ["bob", "It's a tie!"]
+        : m.you >= 11 ? ["cheer", "Great job!"] : ["bob", "Good effort!"];
+      html = `
+        <div class="ov-center">
+          <div class="result-mascot" data-state="${head[0]}"></div>
+          <h1 class="result-title">${head[1]}</h1>
+          <div class="muted">Quiz room · ${esc(m.label)}</div>
+          <div class="result-score">
+            <div class="rs-box ${vs !== "loss" ? "win" : ""}"><div>${S.avatar} You</div><div class="big">${m.you}</div><div class="muted small">correct of ${m.i} answered</div></div>
+            ${fs != null ? `<div class="rs-box ${vs === "loss" ? "win" : ""}"><div>👫 Friend</div><div class="big">${fs}</div><div class="muted small">correct of 20</div></div>` : ""}
+          </div>
+          <div class="delta ${delta > 0 ? "up" : "flat"}">${ICON_TROPHY} +${delta} trophies</div>
+          <div class="muted small">Share your score so your friends can try to beat it!</div>
+        </div>`;
+      if (vs === "win" || (vs == null && m.you >= 11)) { confetti(); sfx("cheer"); haptic("success"); }
     } else {
       const delta = applyTrophies(Math.floor(m.you / 2));
       record("solo", delta);
@@ -1053,12 +1084,13 @@
     }
     $("#overlay").innerHTML = `${html}
       <div class="result-actions">
-        <button class="btn btn-primary btn-block" id="r-again">${m.mode === "global" ? "Find another topic" : "Play again"}</button>
+        ${m.mode === "room" ? `<button class="btn btn-primary btn-block" id="r-share">Share my score</button>` : `<button class="btn btn-primary btn-block" id="r-again">${m.mode === "global" ? "Find another topic" : "Play again"}</button>`}
         <button class="btn btn-ghost btn-block" id="r-home">Back to Quizzy</button>
       </div>`;
     const rm = $(".result-mascot");
     if (rm) rm.appendChild(mascotEl(130, rm.dataset.state));
     $("#r-home").onclick = () => { match = null; closeOverlay(); switchTab("trivia"); };
+    if (m.mode === "room") { $("#r-share").onclick = () => shareText(roomInvite(m.room, m.you), "Score copied. Paste it to your friends!"); return; }
     $("#r-again").onclick = () => {
       if (m.mode === "global") { match = null; closeOverlay(); switchTab("trivia"); return; }
       startMatch({ mode: m.mode, topic: m.topic, label: m.label });
@@ -1066,7 +1098,7 @@
   }
 
   // ================================================================ PROFILE
-  const MODE_NAME = { random: "Random Quizzy", solo: "Solo Quizzy", global: "Global topic" };
+  const MODE_NAME = { random: "Random Quizzy", solo: "Solo Quizzy", global: "Global topic", room: "Quiz room" };
   function whenPlayed(ts) {
     if (!ts) return "";
     const d = new Date(ts), now = new Date();
@@ -1096,8 +1128,13 @@
     for (let k = 6; k >= 0; k--) {
       const d = new Date(); d.setDate(d.getDate() - k);
       const key = dayKey(d), on = qualified(key), n = factsOn(key);
-      week.appendChild(el(`<div class="day ${on ? "on" : ""} ${k === 0 ? "today" : ""}"><div class="dot">${on ? ICON_FLAME : n ? `<small>${n}</small>` : ""}</div>${k === 0 ? "Today" : letters[d.getDay()]}</div>`));
+      const fz = S.frozen.includes(key) && factsOn(key) < goal();
+      week.appendChild(el(`<div class="day ${fz ? "frozen" : on ? "on" : ""} ${k === 0 ? "today" : ""}"><div class="dot">${fz ? "❄️" : on ? ICON_FLAME : n ? `<small>${n}</small>` : ""}</div>${k === 0 ? "Today" : letters[d.getDay()]}</div>`));
     }
+    $("#freeze-count").textContent = `${S.freezes} of ${MAX_FREEZES} streak freezes`;
+    const fb = $("#buy-freeze");
+    fb.disabled = S.freezes >= MAX_FREEZES;
+    fb.innerHTML = S.freezes >= MAX_FREEZES ? "Full" : `Buy ${ICON_TROPHY}${FREEZE_PRICE}`;
 
     const nb = nextBadge();
     $("#badge-next").textContent = nb ? `${nb.n - seen.size} more facts to your next badge` : "All badges collected!";
@@ -1114,14 +1151,14 @@
     const h = $("#history");
     h.innerHTML = "";
     if (!S.history.length) { h.appendChild(el(`<div class="empty">No games yet. Head to Quizzy and play your first game!</div>`)); return; }
-    const badge = { win: ["WIN", "#58CC02"], loss: ["LOSS", "#FF4B4B"], draw: ["DRAW", "#8AA2B8"], solo: ["SOLO", "#1CB0F6"] };
+    const badge = { win: ["WIN", "#58CC02"], loss: ["LOSS", "#FF4B4B"], draw: ["DRAW", "#8AA2B8"], solo: ["SOLO", "#1CB0F6"], room: ["ROOM", "#CE82FF"] };
     S.history.forEach((g) => {
       const [txt, col] = badge[g.result];
       const topic = g.topic === undefined ? (g.mode === "random" ? null : g.label) : g.topic;
-      const title = g.mode === "global" && g.label && g.label !== topic ? `${g.label}` : (topic || "Mixed topics");
+      const title = (g.mode === "global" || g.mode === "room") && g.label && g.label !== topic ? `${g.label}` : (topic || "Mixed topics");
       const topicNote = g.mode === "global" && topic && g.label !== topic ? ` · ${topic}` : "";
       const score = g.quit ? "Left the game" : g.oppName ? `You ${g.you} – ${g.opp} ${esc(g.oppName)}` : `${g.you} correct`;
-      const mode = (g.mode === "random" ? "Random Quizzy" : g.mode === "solo" ? "Solo Quizzy" : "Global topic") + topicNote;
+      const mode = (MODE_NAME[g.mode] || "Global topic") + topicNote;
       h.appendChild(el(`<div class="hist"><span class="hist-badge" style="background:${col}">${txt}</span>
         <div class="hist-main"><b>${esc(title)}</b><span class="hist-sub">${esc(mode)} · ${score}</span><span class="hist-time">🕒 ${esc(whenPlayed(g.ts) || "Earlier")}</span></div>
         <span class="hist-delta" style="color:${g.delta > 0 ? "#46A302" : g.delta < 0 ? "#E03131" : "#8AA2B8"}">${ICON_TROPHY}${g.delta > 0 ? "+" : ""}${g.delta}</span></div>`));
@@ -1481,10 +1518,252 @@
   $("#logout-btn").onclick = () => showModal({ emoji: "👋", title: "Log out?", text: "Your progress stays saved on this phone.",
     actions: [{ label: "Stay", primary: true }, { label: "Log out", onClick: () => { S.loggedIn = false; persist(); ob.data = null; showOnboarding("login"); } }] });
 
+  // ================================================================ SETTINGS: dark theme, sounds, vibration
+  function applyTheme() {
+    const dark = !!S.settings.dark;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? "#0E1726" : "#E8F6FF";
+    try {
+      if (isNative() && window.capacitorExports && window.capacitorExports.SystemBars) window.capacitorExports.SystemBars.setStyle({ style: dark ? "DARK" : "LIGHT" });
+    } catch (e) { /* not available */ }
+  }
+  [["#set-dark", "dark"], ["#set-sound", "sound"], ["#set-haptics", "haptics"]].forEach(([sel, key]) => {
+    const box = $(sel);
+    box.checked = !!S.settings[key];
+    box.onchange = () => {
+      S.settings[key] = box.checked; persist();
+      if (key === "dark") applyTheme();
+      if (key === "sound" && box.checked) sfx("pop");
+      if (key === "haptics" && box.checked) haptic("medium");
+    };
+  });
+
+  // sounds are made on the fly (no audio files needed)
+  let audioCtx = null;
+  function tone(freq, start, dur, type = "sine", vol = 0.18, slideTo = null) {
+    const t0 = audioCtx.currentTime + start;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function sfx(name) {
+    if (!S.settings.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (name === "tap") tone(660, 0, 0.05, "triangle", 0.06);
+      else if (name === "pop") { tone(880, 0, 0.09, "triangle", 0.16); tone(1320, 0.07, 0.14, "triangle", 0.14); }
+      else if (name === "buzz") tone(190, 0, 0.24, "sawtooth", 0.06, 130);
+      else if (name === "cheer") [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.24, "triangle", 0.14));
+      else if (name === "coin") { tone(988, 0, 0.08, "square", 0.05); tone(1319, 0.07, 0.2, "square", 0.05); }
+      else if (name === "freeze") [1568, 1319, 1047].forEach((f, i) => tone(f, i * 0.07, 0.18, "sine", 0.1));
+    } catch (e) { /* audio not available */ }
+  }
+  function haptic(kind) {
+    if (!S.settings.haptics) return;
+    try {
+      const H = window.capacitorHaptics && window.capacitorHaptics.Haptics;
+      if (isNative() && H) {
+        if (kind === "success" || kind === "error" || kind === "warning") H.notification({ type: kind.toUpperCase() });
+        else H.impact({ style: kind === "heavy" ? "HEAVY" : kind === "medium" ? "MEDIUM" : "LIGHT" });
+      } else if (navigator.vibrate) navigator.vibrate(kind === "error" ? [40, 40, 40] : kind === "success" ? [20, 30, 20] : 12);
+    } catch (e) { /* no vibration */ }
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest(".btn, .chip, .tab, .topic-btn, .room-btn, .mode-card")) sfx("tap"); }, true);
+
+  // ================================================================ STREAK FREEZE (buy with trophies, used automatically)
+  const FREEZE_PRICE = 30, MAX_FREEZES = 2;
+  function buyFreeze() {
+    if (S.freezes >= MAX_FREEZES) { toast(`You already have ${MAX_FREEZES} freezes, the most you can hold`); return; }
+    if (S.trophies < FREEZE_PRICE) {
+      showModal({ emoji: "🏆", title: "Not enough trophies", text: `A streak freeze costs ${FREEZE_PRICE} trophies. You have ${S.trophies}. Play Quizzy to win more!`, actions: [{ label: "OK", primary: true }] });
+      return;
+    }
+    showModal({ emoji: "❄️", title: "Buy a streak freeze?", text: `It costs ${FREEZE_PRICE} trophies. If you miss a day, it's used automatically and your streak stays safe.`,
+      actions: [{ label: "Not now" }, { label: `Buy for ${FREEZE_PRICE}`, primary: true, onClick: () => {
+        S.trophies -= FREEZE_PRICE; // spending doesn't change today's leaderboard score
+        S.freezes += 1; persist(); updateHeader(); renderProfile();
+        sfx("freeze"); haptic("success"); toast("❄️ Streak freeze ready!");
+      } }] });
+  }
+  $("#buy-freeze").onclick = buyFreeze;
+  // once a day: if yesterday (or a couple of days) were missed and there are enough freezes, use them
+  function checkStreakFreeze() {
+    const today = todayKey();
+    if (S.freezeCheck === today) return;
+    S.freezeCheck = today;
+    const missed = [];
+    const d = new Date(); d.setDate(d.getDate() - 1);
+    while (!qualified(dayKey(d)) && missed.length <= S.freezes && missed.length < 30) { missed.push(dayKey(d)); d.setDate(d.getDate() - 1); }
+    const hadStreak = qualified(dayKey(d));
+    if (missed.length && hadStreak && missed.length <= S.freezes) {
+      S.frozen = [...S.frozen, ...missed].slice(-40);
+      S.freezes -= missed.length;
+      setTimeout(() => {
+        const show = () => {
+          if (modalOpen() || ui.inMatch || !S.loggedIn) { setTimeout(show, 1500); return; }
+          showModal({ emoji: "❄️", title: "Streak saved!", text: `You missed ${missed.length === 1 ? "a day" : `${missed.length} days`}, so ${missed.length === 1 ? "a streak freeze was" : "streak freezes were"} used. Your streak is safe!`, actions: [{ label: "Phew!", primary: true }] });
+          sfx("freeze"); haptic("success");
+        };
+        show();
+      }, 900);
+    }
+    persist();
+  }
+
+  // ================================================================ QUIZ ROOMS (share a code, everyone gets the same 20 questions)
+  // Code: 5 characters of random seed + 1 character for the topic (0 = random mix, 1-C = the 12 topics),
+  // then optionally -NAME (the topic the creator typed) and -SCORE (added when someone shares their score).
+  // Everything needed is inside the code, so it works between phones without a server.
+  function makeRoomCode(room, score) {
+    const base = room.seed.toString(36).toUpperCase().padStart(5, "0") + (room.topicIdx).toString(36).toUpperCase();
+    return base + (room.custom ? "-" + room.custom : "") + (score != null ? "-" + score : "");
+  }
+  function parseRoomCode(raw) {
+    const c = String(raw || "").toUpperCase().replace(/\s+/g, "").replace(/[–—_]/g, "-");
+    const m = c.match(/^([0-9A-Z]{5})([0-9A-C])(?:-([A-Z]{2,12}))?(?:-(\d{1,2}))?$/);
+    if (!m) return null;
+    const topicIdx = parseInt(m[2], 36);
+    if (topicIdx > TOPICS.length) return null;
+    const score = m[4] != null ? Number(m[4]) : null;
+    if (score != null && score > QUESTIONS_PER_GAME) return null;
+    return { seed: parseInt(m[1], 36), topicIdx, custom: m[3] || null, score };
+  }
+  const roomTopic = (room) => (room.topicIdx ? TOPICS[room.topicIdx - 1].name : null);
+  const roomLabel = (room) => (room.custom ? titleCase(room.custom.toLowerCase()) : roomTopic(room) || "Random mix");
+
+  function roomShell(title, inner) {
+    const ov = $("#overlay");
+    ov.innerHTML = "";
+    const v = el(`
+      <div class="setup" style="display:flex;flex-direction:column;height:100%">
+        <div class="ov-top"><button class="icon-btn" id="room-close" aria-label="Close">✕</button><span class="info-pill">${esc(title)}</span><span style="width:42px"></span></div>
+        <div class="room-scroll">${inner}</div>
+      </div>`);
+    ov.appendChild(v);
+    $("#room-close", v).onclick = closeOverlay;
+    ov.classList.remove("hidden");
+    ui.inMatch = true;
+    return v;
+  }
+
+  function openRoomCreate() {
+    let pickTopic = null; // null = random
+    const v = roomShell("Create a room", `
+      <h2>Pick a topic</h2>
+      <div class="muted">Choose Random, one of the topics, or type your own.</div>
+      <div class="topic-grid" id="room-topics"></div>
+      <div class="room-or">or type a topic</div>
+      <input class="room-input" id="room-custom" maxlength="24" placeholder="e.g. Volcanoes, Planets, Sharks" autocomplete="off" />
+      <div class="room-err" id="room-err"></div>
+      <button class="btn btn-primary btn-block" id="room-make">Create room</button>`);
+    const grid = $("#room-topics", v), input = $("#room-custom", v), err = $("#room-err", v);
+    const draw = () => {
+      grid.innerHTML = "";
+      [null, ...TOPICS.map((t) => t.name)].forEach((name) => {
+        const b = el(`<button class="topic-btn ${!input.value.trim() && pickTopic === name ? "sel" : ""}"><span>${esc(name || "Random")}</span></button>`);
+        b.prepend(topicThumb(name));
+        b.onclick = () => { pickTopic = name; input.value = ""; err.textContent = ""; draw(); };
+        grid.appendChild(b);
+      });
+    };
+    draw();
+    input.oninput = () => { err.textContent = ""; draw(); };
+    $("#room-make", v).onclick = () => {
+      const text = input.value.trim();
+      const room = { seed: Math.floor(Math.random() * 36 ** 5), topicIdx: 0, custom: null, score: null };
+      if (text) {
+        const t = matchTopic(text);
+        if (!t) {
+          err.innerHTML = `Knowky doesn't have questions about “${esc(text)}” yet. Pick one of these:<br>`;
+          TOPICS.forEach((tp) => {
+            const c = el(`<button type="button" class="chip">${esc(tp.name)}</button>`);
+            c.onclick = () => { input.value = ""; pickTopic = tp.name; err.textContent = ""; draw(); };
+            err.appendChild(c);
+          });
+          haptic("error");
+          return;
+        }
+        room.topicIdx = TOPICS.indexOf(t) + 1;
+        const word = text.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 12);
+        if (word.length >= 2 && word !== t.name.toUpperCase().replace(/[^A-Z]/g, "")) room.custom = word;
+      } else if (pickTopic) room.topicIdx = TOPICS.findIndex((t) => t.name === pickTopic) + 1;
+      showRoom(room, true);
+    };
+  }
+
+  function openRoomJoin(prefill = "") {
+    const v = roomShell("Join a room", `
+      <h2>Enter the room code</h2>
+      <div class="muted">Ask your friend for the code they got when they created the room.</div>
+      <div style="height:14px"></div>
+      <input class="room-input code" id="room-code-in" maxlength="24" placeholder="e.g. 7KQ2X3" autocomplete="off" autocapitalize="characters" value="${esc(prefill)}" />
+      <div class="room-err" id="room-err"></div>
+      <button class="btn btn-primary btn-block" id="room-join-go">Join room</button>`);
+    const input = $("#room-code-in", v);
+    setTimeout(() => input.focus(), 150);
+    const go = () => {
+      const room = parseRoomCode(input.value);
+      if (!room) { $("#room-err", v).textContent = "Hmm, that code doesn't look right. Check it and try again."; haptic("error"); return; }
+      showRoom(room, false);
+    };
+    $("#room-join-go", v).onclick = go;
+    input.onkeydown = (e) => { if (e.key === "Enter") go(); };
+  }
+
+  function shareText(text, copied) {
+    (async () => {
+      try {
+        if (isNative() && window.capacitorShare) await window.capacitorShare.Share.share({ title: "Knowky", text, dialogTitle: "Share with a friend" });
+        else if (navigator.share) await navigator.share({ title: "Knowky", text });
+        else if (navigator.clipboard) { await navigator.clipboard.writeText(text); toast(copied); }
+        else toast("Sharing isn't available here");
+      } catch (e) { /* user closed the share sheet */ }
+    })();
+  }
+  function roomInvite(room, score) {
+    const code = makeRoomCode(room, score);
+    return score != null
+      ? `I scored ${score}/${QUESTIONS_PER_GAME} in my Knowky quiz room on ${roomLabel(room)}! Can you beat me?\n\nOpen Knowky → Quizzy → Join a room and type this code:\n${code}`
+      : `Join my Knowky quiz room on ${roomLabel(room)}! 20 questions, 60 seconds.\n\nOpen Knowky → Quizzy → Join a room and type this code:\n${code}`;
+  }
+
+  function showRoom(room, isHost) {
+    const code = makeRoomCode(room, room.score);
+    const v = roomShell(isHost ? "Your room" : "Quiz room", `
+      <div class="ov-center" style="padding-top:4px">
+        <div id="room-mascot"></div>
+        <div class="room-card">
+          <small>Room code</small>
+          <div class="room-code ${code.length > 8 ? "long" : ""}">${esc(code).replace(/-/g, "-<wbr>")}</div>
+          <div class="room-topic">${esc(roomLabel(room))}${room.custom && roomTopic(room) ? ` <span class="muted small">(${esc(roomTopic(room))} questions)</span>` : ""}</div>
+          ${room.score != null ? `<div class="room-beat">🏆 Your friend scored ${room.score}. Can you beat it?</div>` : ""}
+        </div>
+        <div class="room-actions">
+          ${isHost ? `<button class="btn btn-ghost btn-block" id="room-share">Share code with friends</button>` : ""}
+          <button class="btn btn-primary btn-block" id="room-start">Start quiz</button>
+        </div>
+        <div class="room-help">${isHost
+          ? "Your friends open Knowky → Quizzy → Join a room and type this code. Everyone gets the same 20 questions, so you can compare scores."
+          : "You'll get the same 20 questions as everyone in this room. 60 seconds, go!"}</div>
+      </div>`);
+    $("#room-mascot", v).appendChild(mascotEl(96, "bob"));
+    if (isHost) $("#room-share", v).onclick = () => shareText(roomInvite(room, null), "Invite copied. Paste it to your friends!");
+    $("#room-start", v).onclick = () => startMatch({ mode: "room", topic: roomTopic(room), label: roomLabel(room), seed: room.seed, room });
+  }
+  $("#btn-room-create").onclick = openRoomCreate;
+  $("#btn-room-join").onclick = () => openRoomJoin();
+
   // ================================================================ INIT
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
-    ensureLbDay(); updateHeader();
+    ensureLbDay(); updateHeader(); checkStreakFreeze();
     if (S.loggedIn) setTimeout(showLbAward, 600);
     if (ui.tab === "profile") renderProfile();
     if (ui.tab === "leader") renderLeaderboard();
@@ -1494,9 +1773,11 @@
     if (ui.globalChallenges.length < 8) { ui.globalChallenges.unshift(makeGlobalChallenge()); if (ui.tab === "trivia" && !ui.inMatch) renderTrivia(); }
     ui.globalChallenges.forEach((c) => (c.mins += 1));
   }, 30000);
+  applyTheme();
   renderHotTopics();
   updateHeader();
   ensureLbDay();
+  checkStreakFreeze();
   if (!S.onboarded) showOnboarding("welcome");
   else if (!S.loggedIn) showOnboarding("login");
   else { requestAnimationFrame(() => mainDeck.render()); setTimeout(showLbAward, 800); }

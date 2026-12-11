@@ -16,9 +16,9 @@
         <span class="brand-name">Knowky</span>
       </div>
       <div class="pills">
-        <span class="pill pill-flame" title="Facts learned today">
-          <svg viewBox="0 0 24 24"><path fill="#FF9600" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.4C10.6 7.6 11 4.6 12 2z"/><path fill="#FFC800" d="M12 12.2c.6 1.6 2.6 2.4 2.6 4.6a2.6 2.6 0 0 1-5.2 0c0-1.5.9-2.5 1.6-3.1.1.7.4 1.1.9 1.3-.1-1.1 0-2 .1-2.8z"/></svg>
-          <b id="hdr-today">0</b>
+        <span class="pill pill-trophy" title="Quizzy trophies">
+          <svg viewBox="0 0 24 24"><path fill="#FF9600" d="M7 2.5h10V4h3.5v3.2A4.3 4.3 0 0 1 16.4 11.5 5.1 5.1 0 0 1 13 14.4V17h3.2v3.5H7.8V17H11v-2.6a5.1 5.1 0 0 1-3.4-2.9A4.3 4.3 0 0 1 3.5 7.2V4H7zM5.5 6v1.2A2.3 2.3 0 0 0 7 9.4V6zm13 0H17v3.4a2.3 2.3 0 0 0 1.5-2.2z"/></svg>
+          <b id="hdr-trophies">0</b>
         </span>
         <span class="pill pill-star" title="Stars: +1 for every new fact you view">
           <svg viewBox="0 0 24 24"><path fill="#FFC800" stroke="#E5A800" stroke-width="1.2" stroke-linejoin="round" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
@@ -72,6 +72,13 @@
               <img class="mode-art" src="img/mascot/owl-book.webp" alt="" />
               <span class="mode-title">Solo Quizzy</span>
             </button>
+          </div>
+
+          <div class="section-head"><h2>Quiz room</h2></div>
+          <div class="room-sub">Play the same 20 questions as your friends and compare scores</div>
+          <div class="room-row">
+            <button class="room-btn" id="btn-room-create"><span class="rb-ic">🏠</span><b>Create a room</b><small>Pick a topic, get a code</small></button>
+            <button class="room-btn" id="btn-room-join"><span class="rb-ic">🔑</span><b>Join a room</b><small>Type a friend's code</small></button>
           </div>
 
           <div class="section-head"><h2>Global Topics</h2></div>
@@ -131,6 +138,11 @@
             </div>
             <div class="today-bar"><div class="today-fill" id="today-fill"></div></div>
             <div class="week" id="week"></div>
+            <div class="freeze-row">
+              <span class="fz-ic">❄️</span>
+              <span class="fz-tx"><b id="freeze-count">0 of 2 streak freezes</b><small>A freeze saves your streak if you miss one day</small></span>
+              <button class="btn btn-primary" id="buy-freeze">Buy</button>
+            </div>
           </div>
 
           <div class="stat-grid">
@@ -143,6 +155,13 @@
             <span class="saved-txt"><b>Saved facts</b><span class="muted small" id="saved-count">0 saved</span></span>
             <span class="chev">›</span>
           </button>
+
+          <div class="section-head"><h2>Settings</h2></div>
+          <div class="settings-list">
+            <label class="set-row"><span class="set-ic">🌙</span><span class="set-tx"><b>Dark theme</b><small>Easier on the eyes at night</small></span><input type="checkbox" class="switch" id="set-dark" /></label>
+            <label class="set-row"><span class="set-ic">🔊</span><span class="set-tx"><b>Sounds</b><small>Pops, cheers and buzzes</small></span><input type="checkbox" class="switch" id="set-sound" /></label>
+            <label class="set-row"><span class="set-ic">📳</span><span class="set-tx"><b>Vibration</b><small>Little buzzes when you answer</small></span><input type="checkbox" class="switch" id="set-haptics" /></label>
+          </div>
 
           <div class="section-head"><h2>All badges</h2><span class="muted small" id="badge-next"></span></div>
           <div class="badge-grid" id="badges"></div>
@@ -194,8 +213,10 @@
   <script src="js/vendor/capacitor.js"></script>
   <script src="js/vendor/capacitor-app.js"></script>
   <script src="js/vendor/capacitor-share.js"></script>
+  <script src="js/vendor/capacitor-haptics.js"></script>
   <script src="js/image-manifest.js"></script>
   <script src="js/data-facts.js"></script>
+  <script src="js/data-hooks.js"></script>
   <script src="js/data-questions.js"></script>
   <script src="js/app.js"></script>
 </body>
