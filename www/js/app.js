@@ -120,7 +120,11 @@
 
   // extra "did you know" line for each fact (data-hooks.js), same order as the facts
   const HOOKS = window.KNOWKY_HOOKS || {};
+  const MORE = window.KNOWKY_MORE || {};
   function hookFor(f) { const list = HOOKS[f.topic]; return list ? list[Number(f.id.split("#")[1])] || "" : ""; }
+  function extraFor(f) { const list = MORE[f.topic]; return list ? list[Number(f.id.split("#")[1])] || "" : ""; }
+  // full explanation: the basic one, then an extra detail (data-more.js), then a "whoa" line (data-hooks.js)
+  const explainFor = (f) => [f.more, extraFor(f), hookFor(f)].filter(Boolean).join(" ");
 
   // ================================================================ images (Wikipedia / Wikimedia Commons)
   const BUNDLED = window.KNOWKY_IMAGES || {};
@@ -403,10 +407,9 @@
           </div>
           <div class="fbody">
             <h2 class="ftitle">${esc(f.fact)}</h2>
-            <div class="fexp"><p>${esc(f.more)}${hookFor(f) ? " " + esc(hookFor(f)) : ""}</p></div>
+            <div class="fexp"><p>${esc(explainFor(f))}</p></div>
             <div class="factions">
               <span class="swipe-tip">Swipe left to save</span>
-              <button class="save-act" aria-label="Save this fact"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Save</span></button>
               <button class="share-btn" aria-label="Share this fact"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             </div>
           </div>
@@ -416,7 +419,6 @@
       img.onload = () => img.classList.add("loaded");
       img.onerror = () => img.remove();
       imageFor(f.img).then((r) => { if (r) { img.src = r.src; $(".fcredit", card).textContent = r.credit ? "📷 " + r.credit : ""; } });
-      $(".save-act", card).onclick = () => toggleSave(id);
       $(".share-btn", card).onclick = () => shareFact(id);
       cache.set(id, card);
       if (cache.size > 14) {
@@ -430,8 +432,6 @@
       if (isQuiz(id)) return;
       card.classList.toggle("saved", savedSet.has(id));
       $(".stamp-save", card).textContent = savedSet.has(id) ? "UNSAVE" : "SAVE";
-      const sv = $(".save-act span", card);
-      if (sv) sv.textContent = savedSet.has(id) ? "Saved" : "Save";
     }
     function fitText(card) {
       if (card.classList.contains("qcard")) return;
@@ -440,9 +440,9 @@
       let ft = 19;
       card.style.setProperty("--ft", ft + "px");
       const fits = (fe) => { card.style.setProperty("--fe", fe + "px"); return exp.scrollHeight <= exp.clientHeight + 1; };
-      // small explanation text: 13.5px, shrinking to 11.5px if needed (it scrolls if it's still too long)
-      let fe = 13.5;
-      while (!fits(fe) && fe > 11.5) fe -= 0.5;
+      // explanation text: 14.5px, shrinking to 12.5px if needed (it scrolls if it's still too long)
+      let fe = 14.5;
+      while (!fits(fe) && fe > 12.5) fe -= 0.5;
       while (!fits(fe) && ft > 16.5) { ft -= 0.5; card.style.setProperty("--ft", ft + "px"); }
       card.style.setProperty("--fe", fe + "px");
     }
@@ -599,7 +599,7 @@
 
   async function shareFact(id) {
     const f = FACT[id];
-    const text = `${f.fact}\n\n${f.more}\n\nShared from Knowky`;
+    const text = `${f.fact}\n\n${explainFor(f)}\n\nShared from Knowky`;
     try {
       if (isNative() && window.capacitorShare) {
         await window.capacitorShare.Share.share({ title: "Knowky fact", text, dialogTitle: "Share this fact" });
